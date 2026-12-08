@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Eye,
   Keyboard,
   LayoutGrid,
   RotateCcw,
@@ -54,6 +55,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     word: string;
     translation: string | null;
   } | null>(null);
+  const [peekBankMode, setPeekBankMode] = useState(false);
 
   const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [finished, setFinished] = useState(false);
@@ -79,6 +81,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     setTypedAnswer('');
     setSelectedChoice(null);
     setTappedWord(null);
+    setPeekBankMode(false);
     setFeedback('idle');
 
     if (currentQuestion && currentQuestion.type !== 'en-to-no' && speechAvailable) {
@@ -244,6 +247,10 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
 
   const handleAddToken = (tok: BankToken) => {
     if (feedback !== 'idle' || usedTokenIndices.has(tok.idx)) return;
+    if (peekBankMode && currentQuestion.type === 'en-to-no') {
+      handleWordClick(1000 + tok.idx, tok.text);
+      return;
+    }
     setSelectedTokens((prev) => [...prev, tok]);
   };
 
@@ -681,6 +688,30 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
             </div>
 
             {/* Word Bank */}
+            {currentQuestion.type === 'en-to-no' && feedback === 'idle' ? (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setPeekBankMode((v) => !v)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    background: peekBankMode ? 'var(--amber-soft)' : 'var(--bg-soft)',
+                    border: `1px solid ${peekBankMode ? 'var(--amber)' : 'transparent'}`,
+                    color: peekBankMode ? 'var(--amber)' : 'var(--ink-secondary)',
+                    fontWeight: 700,
+                    fontSize: '0.86rem',
+                  }}
+                >
+                  <Eye size={15} />
+                  {peekBankMode ? 'Peeking meanings (tap to stop)' : 'Peek Norwegian word meanings'}
+                </button>
+              </div>
+            ) : null}
+
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
               {bankTokens.map((tok) => {
                 const used = usedTokenIndices.has(tok.idx);
@@ -689,11 +720,25 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
                     key={tok.idx}
                     disabled={used || feedback !== 'idle'}
                     onClick={() => handleAddToken(tok)}
+                    onContextMenu={(e) => {
+                      if (currentQuestion.type === 'en-to-no' && !used) {
+                        e.preventDefault();
+                        handleWordClick(1000 + tok.idx, tok.text);
+                      }
+                    }}
                     style={{
                       padding: '11px 16px',
                       borderRadius: 'var(--radius-sm)',
-                      background: used ? 'var(--bg-soft)' : 'var(--bg-card)',
-                      border: '1.5px solid var(--border-strong)',
+                      background: used
+                        ? 'var(--bg-soft)'
+                        : peekBankMode && currentQuestion.type === 'en-to-no'
+                          ? 'var(--amber-soft)'
+                          : 'var(--bg-card)',
+                      border: `1.5px solid ${
+                        peekBankMode && currentQuestion.type === 'en-to-no' && !used
+                          ? 'var(--amber)'
+                          : 'var(--border-strong)'
+                      }`,
                       color: used ? 'transparent' : 'var(--ink-primary)',
                       fontSize: '1.08rem',
                       fontWeight: 700,
