@@ -1,4 +1,4 @@
-import { QuestionType } from '../types';
+import type { QuestionType } from '../types';
 
 const CONTRACTIONS: Array<[RegExp, string]> = [
   [/\bi'm\b/g, 'i am'],
