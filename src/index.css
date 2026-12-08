@@ -1,0 +1,163 @@
+:root {
+  --bg-paper: #f1f7fa;
+  --bg-card: #ffffff;
+  --bg-soft: #e3eff4;
+  --bg-hover: #d5e6ee;
+  --ink-primary: #172b38;
+  --ink-secondary: #435e6e;
+  --ink-muted: #6c8493;
+  --border-soft: #cde0e8;
+  --border-strong: #a7c6d4;
+  --fjord: #1d5b79;
+  --fjord-soft: #dff0f7;
+  --pine: #2d6a4f;
+  --pine-soft: #dff2e8;
+  --terracotta: #d65f3e;
+  --terracotta-soft: #fdebe6;
+  --amber: #c77d20;
+  --amber-soft: #fdf2dc;
+  --heather: #2e7d7b;
+  --heather-soft: #e0f3f2;
+  --shadow-card: 0 3px 14px rgba(23, 43, 56, 0.06);
+  --shadow-lift: 0 8px 22px rgba(23, 43, 56, 0.1);
+  --radius-lg: 22px;
+  --radius-md: 15px;
+  --radius-sm: 11px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: linear-gradient(150deg, #eef6fa 0%, #eaf4f0 55%, #f3f8fb 100%);
+  color: var(--ink-primary);
+  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.display-font {
+  font-family: 'Fraunces', Georgia, serif;
+  letter-spacing: -0.01em;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+input {
+  font-family: inherit;
+}
+
+/* Tablet-first two-pane layout */
+.app-shell {
+  display: grid;
+  grid-template-columns: 315px 1fr;
+  min-height: 100vh;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.sidebar {
+  background: linear-gradient(180deg, #f7fbfd 0%, #e7f2f5 100%);
+  border-right: 1px solid var(--border-soft);
+  padding: 22px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.main-pane {
+  padding: 28px 34px 48px;
+  overflow-y: auto;
+}
+
+.lessons-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.lesson-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lesson-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lift);
+}
+
+.norsk-word-btn {
+  display: inline-block;
+  padding: 1px 4px;
+  margin: 0 1px;
+  border-radius: 6px;
+  border-bottom: 2px dotted var(--fjord);
+  font-weight: 700;
+  font-size: inherit;
+  line-height: 1.35;
+}
+
+.norsk-word-btn:hover,
+.norsk-word-btn.active {
+  background: var(--fjord-soft);
+  color: var(--fjord);
+}
+
+/* Responsive fallback for Pixel phone / narrow portrait screens */
+@media (max-width: 860px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    position: static;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border-soft);
+    padding: 16px;
+  }
+
+  .main-pane {
+    padding: 18px 16px 40px;
+  }
+
+  .lessons-grid {
+    grid-template-columns: 1fr;
+  }
+}
