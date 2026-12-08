@@ -220,7 +220,11 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
 
   const handleCheck = () => {
     if (!canCheck || feedback !== 'idle') return;
-    const correct = isAnswerCorrect(getUserAnswer(), currentQuestion.acceptedAnswers);
+    const correct = isAnswerCorrect(
+      getUserAnswer(),
+      currentQuestion.acceptedAnswers,
+      currentQuestion.type
+    );
 
     setFeedback(correct ? 'correct' : 'wrong');
 
