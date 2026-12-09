@@ -10,6 +10,7 @@ import {
   Play,
   RefreshCw,
   Shuffle,
+  Snowflake,
   Upload,
 } from 'lucide-react';
 import { LundeHelper } from './components/LundeHelper';
@@ -18,6 +19,7 @@ import { PracticeSession } from './components/PracticeSession';
 import { ALL_QUESTIONS_BY_ID, TOPICS, findLesson, findTopic } from './data/topics';
 import {
   exportProgressJson,
+  freezeStreakToday,
   getEffectiveStreak,
   getLessonStaleness,
   loadProgress,
@@ -51,6 +53,8 @@ export function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [showDriveSetup, setShowDriveSetup] = useState(false);
   const [clientIdDraft, setClientIdDraft] = useState<string>(() => getSavedClientId());
+  const [showFreezeModal, setShowFreezeModal] = useState(false);
+  const [freezeReason, setFreezeReason] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const latestProgressRef = useRef<ProgressState>(progress);
@@ -287,11 +291,34 @@ export function App() {
     );
   }
 
+  const handleFreezeConfirm = () => {
+    if (freezeReason.trim().length < 8) return;
+    let updatedState: ProgressState | null = null;
+    setProgress((prev) => {
+      const next = freezeStreakToday(prev);
+      updatedState = next;
+      return next;
+    });
+    setFreezeReason('');
+    setShowFreezeModal(false);
+    if (driveConnected && driveClientId.trim()) {
+      setTimeout(() => {
+        void runDriveSync(false, updatedState ?? undefined);
+      }, 80);
+    }
+  };
+
   const lundeGreeting = streakInfo.completedToday
     ? `Godt jobbet! Today’s lesson is done (${streakInfo.count}-day streak).`
-    : streakInfo.count > 0
-      ? `Hei! One full lesson today keeps your ${streakInfo.count}-day streak alive.`
-      : 'Hei Caroline! Ready for a calm 10-question session?';
+    : streakInfo.frozenToday
+      ? `Streak safely frozen for today (${streakInfo.count}d). Take care of yourself!`
+      : streakInfo.graceNeeded === 2
+        ? `One-day grace active! Do ${2 - streakInfo.graceDoneToday} more lesson${
+            2 - streakInfo.graceDoneToday === 1 ? '' : 's'
+          } today to save your ${streakInfo.count}-day streak.`
+        : streakInfo.count > 0
+          ? `Hei! One full lesson today keeps your ${streakInfo.count}-day streak alive.`
+          : 'Hei Caroline! Ready for a calm 10-question session?';
 
   return (
     <div className="app-shell">
@@ -319,51 +346,95 @@ export function App() {
         />
 
         {/* Streak + Mistakes */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <div
-            style={{
-              padding: '12px 12px',
-              borderRadius: 'var(--radius-md)',
-              background: streakInfo.completedToday ? 'var(--amber-soft)' : 'var(--bg-soft)',
-              border: '1px solid var(--border-soft)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
-              <Flame
-                size={18}
-                color={streakInfo.count > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
-              />
-              <span>{streakInfo.count}d</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div
+              style={{
+                padding: '12px 12px',
+                borderRadius: 'var(--radius-md)',
+                background: streakInfo.frozenToday
+                  ? 'var(--fjord-soft)'
+                  : streakInfo.graceNeeded === 2
+                    ? 'var(--amber-soft)'
+                    : streakInfo.completedToday
+                      ? 'var(--pine-soft)'
+                      : 'var(--bg-soft)',
+                border: `1px solid ${
+                  streakInfo.frozenToday
+                    ? 'var(--fjord)'
+                    : streakInfo.graceNeeded === 2
+                      ? 'var(--amber)'
+                      : 'var(--border-soft)'
+                }`,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
+                {streakInfo.frozenToday ? (
+                  <Snowflake size={18} color="var(--fjord)" />
+                ) : (
+                  <Flame
+                    size={18}
+                    color={streakInfo.count > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
+                  />
+                )}
+                <span>{streakInfo.count}d</span>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
+                {streakInfo.frozenToday
+                  ? 'Frozen today'
+                  : streakInfo.graceNeeded === 2
+                    ? `Grace: ${streakInfo.graceDoneToday}/2`
+                    : streakInfo.completedToday
+                      ? 'Done today'
+                      : 'Daily streak'}
+              </div>
             </div>
-            <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
-              {streakInfo.completedToday ? 'Done today' : 'Daily streak'}
-            </div>
+
+            <button
+              onClick={startMistakesLesson}
+              disabled={mistakeCount === 0}
+              style={{
+                textAlign: 'left',
+                padding: '12px 12px',
+                borderRadius: 'var(--radius-md)',
+                background: mistakeCount > 0 ? 'var(--terracotta-soft)' : 'var(--bg-soft)',
+                border: `1px solid ${
+                  mistakeCount > 0 ? 'var(--terracotta)' : 'var(--border-soft)'
+                }`,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
+                <AlertCircle
+                  size={18}
+                  color={mistakeCount > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
+                />
+                <span>{mistakeCount}</span>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
+                {mistakeCount > 0 ? 'Fix mistakes' : 'No mistakes'}
+              </div>
+            </button>
           </div>
 
-          <button
-            onClick={startMistakesLesson}
-            disabled={mistakeCount === 0}
-            style={{
-              textAlign: 'left',
-              padding: '12px 12px',
-              borderRadius: 'var(--radius-md)',
-              background: mistakeCount > 0 ? 'var(--terracotta-soft)' : 'var(--bg-soft)',
-              border: `1px solid ${
-                mistakeCount > 0 ? 'var(--terracotta)' : 'var(--border-soft)'
-              }`,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
-              <AlertCircle
-                size={18}
-                color={mistakeCount > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
-              />
-              <span>{mistakeCount}</span>
-            </div>
-            <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
-              {mistakeCount > 0 ? 'Fix mistakes' : 'No mistakes'}
-            </div>
-          </button>
+          {streakInfo.count > 0 && !streakInfo.completedToday && !streakInfo.frozenToday ? (
+            <button
+              onClick={() => setShowFreezeModal(true)}
+              style={{
+                padding: '7px 10px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--bg-soft)',
+                color: 'var(--ink-secondary)',
+                fontWeight: 700,
+                fontSize: '0.82rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              <Snowflake size={14} color="var(--fjord)" /> Freeze streak for today
+            </button>
+          ) : null}
         </div>
 
         {/* Topics List */}
@@ -841,6 +912,98 @@ export function App() {
           })}
         </div>
       </main>
+
+      {/* Freeze Streak Modal */}
+      {showFreezeModal ? (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(23, 43, 56, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            zIndex: 50,
+          }}
+        >
+          <div
+            style={{
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-soft)',
+              borderRadius: 'var(--radius-lg)',
+              padding: '26px 26px 22px',
+              maxWidth: 460,
+              width: '100%',
+              boxShadow: 'var(--shadow-lift)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Snowflake size={22} color="var(--fjord)" />
+              <h3 style={{ margin: 0, fontSize: '1.35rem' }}>Freeze your streak</h3>
+            </div>
+
+            <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: '0.98rem' }}>
+              Oh, let me know what’s getting in the way today—I’ll keep your {streakInfo.count}-day
+              streak safe.
+            </p>
+
+            <input
+              type="text"
+              autoFocus
+              value={freezeReason}
+              onChange={(e) => setFreezeReason(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && freezeReason.trim().length >= 8) {
+                  handleFreezeConfirm();
+                }
+              }}
+              placeholder="e.g. Under the weather today, family stuff…"
+              style={{
+                width: '100%',
+                padding: '12px 14px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1.5px solid var(--border-strong)',
+                fontSize: '1rem',
+                background: 'var(--bg-paper)',
+              }}
+            />
+
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button
+                onClick={() => {
+                  setShowFreezeModal(false);
+                  setFreezeReason('');
+                }}
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--bg-soft)',
+                  fontWeight: 700,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                disabled={freezeReason.trim().length < 8}
+                onClick={handleFreezeConfirm}
+                style={{
+                  padding: '10px 18px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--fjord)',
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                }}
+              >
+                Freeze Streak
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

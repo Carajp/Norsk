@@ -46,6 +46,10 @@ export interface LessonProgress {
 export interface StreakState {
   count: number;
   lastCompletedDate: string | null; // YYYY-MM-DD local
+  frozenDate?: string | null; // YYYY-MM-DD local
+  todayDate?: string | null; // YYYY-MM-DD local
+  todayLessons?: number;
+  gracePendingDate?: string | null; // YYYY-MM-DD when 2-lesson rescue is in progress
 }
 
 export interface ProgressState {
