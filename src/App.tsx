@@ -3,9 +3,12 @@ import {
   AlertCircle,
   Award,
   Check,
+  Cloud,
+  CloudOff,
   Download,
   Flame,
   Play,
+  RefreshCw,
   Shuffle,
   Upload,
 } from 'lucide-react';
@@ -26,6 +29,13 @@ import {
 } from './store/progressStore';
 import { ProgressState, Question, SessionMode } from './types';
 import { shuffleArray } from './utils/answerCheck';
+import {
+  getSavedClientId,
+  isDriveConnectedFlag,
+  saveClientId,
+  setDriveConnectedFlag,
+  syncWithGoogleDrive,
+} from './utils/googleDriveSync';
 
 export function App() {
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
@@ -35,12 +45,59 @@ export function App() {
     questions: Question[];
   } | null>(null);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [driveClientId, setDriveClientId] = useState<string>(() => getSavedClientId());
+  const [driveConnected, setDriveConnected] = useState<boolean>(() => isDriveConnectedFlag());
+  const [driveStatus, setDriveStatus] = useState<string | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [showDriveSetup, setShowDriveSetup] = useState(false);
+  const [clientIdDraft, setClientIdDraft] = useState<string>(() => getSavedClientId());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const latestProgressRef = useRef<ProgressState>(progress);
+  latestProgressRef.current = progress;
 
   useEffect(() => {
     saveProgress(progress);
   }, [progress]);
+
+  const runDriveSync = async (interactive: boolean, stateOverride?: ProgressState) => {
+    const cid = driveClientId.trim();
+    if (!cid) {
+      if (interactive) setShowDriveSetup(true);
+      return;
+    }
+    setIsSyncing(true);
+    setDriveStatus('Syncing with Google Drive…');
+    try {
+      const result = await syncWithGoogleDrive(
+        stateOverride ?? latestProgressRef.current,
+        cid,
+        interactive
+      );
+      setDriveConnected(true);
+      if (result.action === 'pulled') {
+        setProgress(result.state);
+        setDriveStatus('Updated from Google Drive');
+      } else if (result.action === 'pushed') {
+        setDriveStatus('Saved to Google Drive');
+      } else {
+        setDriveStatus('Up to date with Drive');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sync failed';
+      setDriveStatus(msg);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  // Auto-check Google Drive when opening the app if already connected
+  useEffect(() => {
+    if (driveConnected && driveClientId.trim()) {
+      void runDriveSync(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeTopic = findTopic(selectedTopicId) ?? TOPICS[0];
   const streakInfo = getEffectiveStreak(progress);
@@ -109,6 +166,7 @@ export function App() {
 
       return {
         ...prev,
+        updatedAt: new Date().toISOString(),
         mistakeIds: Array.from(mistakeSet),
         questionMissCounts: nextMissCounts,
       };
@@ -117,6 +175,7 @@ export function App() {
 
   const handleSessionComplete = (initialCorrect: number, initialTotal: number) => {
     if (!activeSession) return;
+    let updatedState: ProgressState | null = null;
     setProgress((prev) => {
       let next = recordStreakCompletion(prev);
 
@@ -138,15 +197,25 @@ export function App() {
         };
       }
 
+      next = { ...next, updatedAt: new Date().toISOString() };
+      updatedState = next;
       return next;
     });
+
+    if (driveConnected && driveClientId.trim()) {
+      setTimeout(() => {
+        void runDriveSync(false, updatedState ?? undefined);
+      }, 80);
+    }
   };
 
   const toggleMastered = (lessonId: string) => {
+    let updatedState: ProgressState | null = null;
     setProgress((prev) => {
       const existing = prev.lessons[lessonId];
-      return {
+      const next: ProgressState = {
         ...prev,
+        updatedAt: new Date().toISOString(),
         lessons: {
           ...prev.lessons,
           [lessonId]: {
@@ -158,7 +227,15 @@ export function App() {
           },
         },
       };
+      updatedState = next;
+      return next;
     });
+
+    if (driveConnected && driveClientId.trim()) {
+      setTimeout(() => {
+        void runDriveSync(false, updatedState ?? undefined);
+      }, 80);
+    }
   };
 
   const handleExport = () => {
@@ -364,7 +441,7 @@ export function App() {
           })}
         </nav>
 
-        {/* Backup controls */}
+        {/* Google Drive Sync + Local Backup */}
         <div
           style={{
             marginTop: 'auto',
@@ -375,9 +452,151 @@ export function App() {
             gap: 8,
           }}
         >
+          <div
+            style={{
+              padding: '10px 11px',
+              borderRadius: 'var(--radius-sm)',
+              background: driveConnected ? 'var(--pine-soft)' : 'var(--fjord-soft)',
+              border: `1px solid ${driveConnected ? 'var(--pine)' : 'var(--border-soft)'}`,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontWeight: 800,
+                  fontSize: '0.86rem',
+                  color: driveConnected ? 'var(--pine)' : 'var(--fjord)',
+                }}
+              >
+                {driveConnected ? <Cloud size={15} /> : <CloudOff size={15} />}
+                {driveConnected ? 'Google Drive Sync' : 'Sync Across Devices'}
+              </span>
+
+              {driveConnected ? (
+                <button
+                  onClick={() => void runDriveSync(true)}
+                  disabled={isSyncing}
+                  title="Sync now"
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: 8,
+                    background: 'var(--bg-card)',
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <RefreshCw size={12} /> Sync
+                </button>
+              ) : (
+                <button
+                  onClick={() => void runDriveSync(true)}
+                  disabled={isSyncing}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: 8,
+                    background: 'var(--fjord)',
+                    color: '#FFFFFF',
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  Connect
+                </button>
+              )}
+            </div>
+
+            {driveStatus ? (
+              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
+                {driveStatus}
+              </div>
+            ) : null}
+
+            {driveConnected ? (
+              <button
+                onClick={() => {
+                  setDriveConnectedFlag(false);
+                  setDriveConnected(false);
+                  setDriveStatus('Disconnected from Drive');
+                }}
+                style={{
+                  alignSelf: 'flex-start',
+                  fontSize: '0.75rem',
+                  color: 'var(--ink-muted)',
+                  textDecoration: 'underline',
+                  padding: 0,
+                }}
+              >
+                Disconnect
+              </button>
+            ) : null}
+
+            {showDriveSetup ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                <input
+                  type="text"
+                  value={clientIdDraft}
+                  onChange={(e) => setClientIdDraft(e.target.value)}
+                  placeholder="Paste Google OAuth Client ID…"
+                  style={{
+                    width: '100%',
+                    padding: '6px 8px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-strong)',
+                    fontSize: '0.8rem',
+                    background: 'var(--bg-card)',
+                  }}
+                />
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    onClick={() => {
+                      saveClientId(clientIdDraft);
+                      setDriveClientId(clientIdDraft.trim());
+                      setShowDriveSetup(false);
+                      if (clientIdDraft.trim()) {
+                        void runDriveSync(true);
+                      }
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '5px 8px',
+                      borderRadius: 8,
+                      background: 'var(--fjord)',
+                      color: '#FFFFFF',
+                      fontWeight: 700,
+                      fontSize: '0.78rem',
+                    }}
+                  >
+                    Save & Connect
+                  </button>
+                  <button
+                    onClick={() => setShowDriveSetup(false)}
+                    style={{
+                      padding: '5px 8px',
+                      borderRadius: 8,
+                      background: 'var(--bg-card)',
+                      fontSize: '0.78rem',
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               onClick={handleExport}
+              title="Download a .json backup file to your Downloads folder"
               style={{
                 flex: 1,
                 padding: '9px 10px',
@@ -391,10 +610,11 @@ export function App() {
                 gap: 6,
               }}
             >
-              <Download size={15} /> Backup
+              <Download size={15} /> File Backup
             </button>
             <button
               onClick={() => fileInputRef.current?.click()}
+              title="Restore progress from a saved .json file"
               style={{
                 flex: 1,
                 padding: '9px 10px',

@@ -28,6 +28,7 @@ function daysBetweenDates(fromYmd: string, toYmd: string): number {
 export function createInitialProgress(): ProgressState {
   return {
     version: 1,
+    updatedAt: new Date(0).toISOString(),
     streak: {
       count: 0,
       lastCompletedDate: null,
@@ -46,6 +47,10 @@ export function loadProgress(): ProgressState {
     const parsed = JSON.parse(raw) as Partial<ProgressState>;
     return {
       version: 1,
+      updatedAt:
+        typeof parsed.updatedAt === 'string'
+          ? parsed.updatedAt
+          : new Date().toISOString(),
       streak: parsed.streak ?? { count: 0, lastCompletedDate: null },
       lessons: parsed.lessons ?? {},
       mistakeIds: Array.isArray(parsed.mistakeIds) ? parsed.mistakeIds : [],
@@ -192,6 +197,10 @@ export function parseImportedProgress(jsonText: string): ProgressState | null {
     }
     return {
       version: 1,
+      updatedAt:
+        typeof parsed.updatedAt === 'string'
+          ? parsed.updatedAt
+          : new Date().toISOString(),
       streak: parsed.streak ?? { count: 0, lastCompletedDate: null },
       lessons: parsed.lessons ?? {},
       mistakeIds: Array.isArray(parsed.mistakeIds) ? parsed.mistakeIds : [],
