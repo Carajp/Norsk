@@ -10,7 +10,8 @@ const CONNECTED_FLAG_KEY = 'lunde_gdrive_connected';
  * Optional built-in OAuth Client ID (we can bake yours in here once created,
  * so every device gets Google Drive sync automatically without typing anything).
  */
-export const DEFAULT_GOOGLE_CLIENT_ID = '';
+export const DEFAULT_GOOGLE_CLIENT_ID =
+  '1040981639737-d8p6opg15jok1c7kmu78uoec7s4otd9f.apps.googleusercontent.com';
 
 interface TokenResponse {
   access_token?: string;
