@@ -178,6 +178,25 @@ export function App() {
     });
   };
 
+  const handleOverrideCorrect = (question: Question) => {
+    setProgress((prev) => {
+      const mistakeSet = new Set(prev.mistakeIds);
+      mistakeSet.delete(question.id);
+      const nextMissCounts = { ...prev.questionMissCounts };
+      if ((nextMissCounts[question.id] ?? 0) > 1) {
+        nextMissCounts[question.id] = nextMissCounts[question.id] - 1;
+      } else {
+        delete nextMissCounts[question.id];
+      }
+      return {
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        mistakeIds: Array.from(mistakeSet),
+        questionMissCounts: nextMissCounts,
+      };
+    });
+  };
+
   const handleSessionComplete = (initialCorrect: number, initialTotal: number) => {
     if (!activeSession) return;
     let updatedState: ProgressState | null = null;
@@ -286,6 +305,7 @@ export function App() {
           setProgress((prev) => ({ ...prev, preferKeyboard: next }))
         }
         onQuestionResult={handleQuestionResult}
+        onOverrideCorrect={handleOverrideCorrect}
         onSessionComplete={handleSessionComplete}
         onExit={() => setActiveSession(null)}
       />

@@ -23,6 +23,7 @@ interface PracticeSessionProps {
   preferKeyboard: boolean;
   onTogglePreferKeyboard: (next: boolean) => void;
   onQuestionResult: (question: Question, isCorrect: boolean, isMistakesMode: boolean) => void;
+  onOverrideCorrect?: (question: Question) => void;
   onSessionComplete: (initialCorrectCount: number, initialTotal: number) => void;
   onExit: () => void;
 }
@@ -38,6 +39,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   preferKeyboard,
   onTogglePreferKeyboard,
   onQuestionResult,
+  onOverrideCorrect,
   onSessionComplete,
   onExit,
 }) => {
@@ -246,6 +248,21 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
       retryIds.add(currentQuestion.id);
       setQueue((prev) => [...prev, currentQuestion]);
     }
+  };
+
+  const handleOverrideRight = () => {
+    if (feedback !== 'wrong') return;
+    setFeedback('correct');
+    if (!isRetryItem) {
+      setInitialCorrect((c) => c + 1);
+    }
+    if (retryIds.has(currentQuestion.id)) {
+      retryIds.delete(currentQuestion.id);
+      setQueue((prev) =>
+        prev.filter((q, idx) => idx <= currentIndex || q.id !== currentQuestion.id)
+      );
+    }
+    onOverrideCorrect?.(currentQuestion);
   };
 
   const handleNext = () => {
@@ -868,12 +885,30 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
                 style={{ flexShrink: 0, marginTop: 2 }}
               />
             )}
-            <div style={{ fontSize: '1.05rem' }}>
+            <div style={{ fontSize: '1.05rem', flex: 1 }}>
               <div style={{ fontWeight: 800 }}>
                 {feedback === 'correct' ? 'Correct!' : 'Accepted answer:'}
               </div>
               <div>{currentQuestion.acceptedAnswers[0]}</div>
             </div>
+            {feedback === 'wrong' ? (
+              <button
+                type="button"
+                onClick={handleOverrideRight}
+                style={{
+                  padding: '8px 13px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--bg-card)',
+                  border: '1.5px solid var(--border-strong)',
+                  color: 'var(--ink-primary)',
+                  fontWeight: 700,
+                  fontSize: '0.88rem',
+                  flexShrink: 0,
+                }}
+              >
+                My answer was right
+              </button>
+            ) : null}
           </div>
         ) : null}
 

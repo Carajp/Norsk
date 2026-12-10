@@ -78,6 +78,20 @@ const ENGLISH_SYNONYMS: Array<[RegExp, string]> = [
   [/\boccasionally\b/g, 'now and then'],
   [/\bin the end\b/g, 'finally'],
   [/\bat last\b/g, 'finally'],
+  [/\bspot\b/g, 'place'],
+  [/\bpleasant\b/g, 'lovely'],
+  [/\bnice\b/g, 'lovely'],
+  [/\bbegin\b/g, 'start'],
+  [/\bbegan\b/g, 'started'],
+  [/\bjourney\b/g, 'trip'],
+  [/\bdifficult\b/g, 'hard'],
+  [/\bquick\b/g, 'fast'],
+  [/\banswer\b/g, 'reply'],
+  [/\banswered\b/g, 'replied'],
+  [/\bpresent\b/g, 'gift'],
+  [/\bchildren\b/g, 'kids'],
+  [/\bstore\b/g, 'shop'],
+  [/\blarge\b/g, 'big'],
 ];
 
 const PHRASAL_VERBS =
@@ -156,7 +170,9 @@ export function normalizeAnswer(input: string): string {
 }
 
 function normalizeEnglish(input: string): string {
-  let s = normalizeAnswer(input);
+  let s = normalizeAnswer(input)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
   for (const [pattern, replacement] of CONTRACTIONS) {
     s = s.replace(pattern, replacement);
   }
