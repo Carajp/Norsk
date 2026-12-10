@@ -5,6 +5,7 @@ import {
   Eye,
   Keyboard,
   LayoutGrid,
+  MessageCircleQuestion,
   RotateCcw,
   Turtle,
   Volume2,
@@ -16,11 +17,14 @@ import { Question, SessionMode } from '../types';
 import { isAnswerCorrect } from '../utils/answerCheck';
 import { isSpeechSupported, speakNorwegian, stopSpeech } from '../utils/speech';
 import { LundeHelper, LundeMood } from './LundeHelper';
+import { TutorModal } from './TutorModal';
 
 interface PracticeSessionProps {
   mode: SessionMode;
   questions: Question[];
   preferKeyboard: boolean;
+  geminiApiKey: string;
+  onOpenSettings: () => void;
   onTogglePreferKeyboard: (next: boolean) => void;
   onQuestionResult: (question: Question, isCorrect: boolean, isMistakesMode: boolean) => void;
   onOverrideCorrect?: (question: Question) => void;
@@ -37,6 +41,8 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   mode,
   questions,
   preferKeyboard,
+  geminiApiKey,
+  onOpenSettings,
   onTogglePreferKeyboard,
   onQuestionResult,
   onOverrideCorrect,
@@ -59,6 +65,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   } | null>(null);
   const [peekBankMode, setPeekBankMode] = useState(false);
   const [draggingTrayIdx, setDraggingTrayIdx] = useState<number | null>(null);
+  const [showTutor, setShowTutor] = useState(false);
 
   const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [finished, setFinished] = useState(false);
@@ -92,6 +99,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     setSelectedChoice(null);
     setTappedWord(null);
     setPeekBankMode(false);
+    setShowTutor(false);
     setFeedback('idle');
 
     if (currentQuestion && currentQuestion.type !== 'en-to-no' && speechAvailable) {
@@ -549,42 +557,61 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
             ) : null}
           </div>
 
-          {speechAvailable ? (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                onClick={() => speakNorwegian(currentQuestion.audioText, 0.94)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '8px 14px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--fjord-soft)',
-                  color: 'var(--fjord)',
-                  fontWeight: 700,
-                  fontSize: '0.92rem',
-                }}
-              >
-                <Volume2 size={18} /> Listen
-              </button>
-              <button
-                onClick={() => speakNorwegian(currentQuestion.audioText, 0.65)}
-                title="Listen slowly"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '8px 12px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--bg-soft)',
-                  fontWeight: 700,
-                  fontSize: '0.92rem',
-                }}
-              >
-                <Turtle size={18} /> Slow
-              </button>
-            </div>
-          ) : null}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setShowTutor(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '8px 14px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--heather-soft)',
+                color: 'var(--heather)',
+                fontWeight: 800,
+                fontSize: '0.92rem',
+              }}
+            >
+              <MessageCircleQuestion size={18} /> Talk to Tutor
+            </button>
+            {speechAvailable ? (
+              <>
+                <button
+                  onClick={() => speakNorwegian(currentQuestion.audioText, 0.94)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '8px 14px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--fjord-soft)',
+                    color: 'var(--fjord)',
+                    fontWeight: 700,
+                    fontSize: '0.92rem',
+                  }}
+                >
+                  <Volume2 size={18} /> Listen
+                </button>
+                <button
+                  onClick={() => speakNorwegian(currentQuestion.audioText, 0.65)}
+                  title="Listen slowly"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '8px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--bg-soft)',
+                    fontWeight: 700,
+                    fontSize: '0.92rem',
+                  }}
+                >
+                  <Turtle size={18} /> Slow
+                </button>
+              </>
+            ) : null}
+          </div>
         </div>
 
         {/* Prompt (with tap-to-translate on Norwegian sentences) */}
@@ -961,6 +988,21 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
           )}
         </div>
       </div>
+
+      {showTutor ? (
+        <TutorModal
+          lessonTitle={mode.title}
+          question={currentQuestion}
+          userAnswer={getUserAnswer()}
+          hasChecked={feedback !== 'idle'}
+          geminiApiKey={geminiApiKey}
+          onOpenSettings={() => {
+            setShowTutor(false);
+            onOpenSettings();
+          }}
+          onClose={() => setShowTutor(false)}
+        />
+      ) : null}
     </div>
   );
 };

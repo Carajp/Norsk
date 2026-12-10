@@ -6,9 +6,12 @@ import {
   Cloud,
   CloudOff,
   Download,
+  Eye,
+  EyeOff,
   Flame,
   Play,
   RefreshCw,
+  Settings,
   Shuffle,
   Snowflake,
   Upload,
@@ -30,18 +33,21 @@ import {
   selectLessonQuestions,
   selectTopicReviewQuestions,
 } from './store/progressStore';
-import { ProgressState, Question, SessionMode } from './types';
+import { loadSettings, saveSettings } from './store/settingsStore';
+import { AppSettings, ProgressState, Question, SessionMode } from './types';
 import { shuffleArray } from './utils/answerCheck';
 import {
   getSavedClientId,
   isDriveConnectedFlag,
   saveClientId,
   setDriveConnectedFlag,
+  syncSettingsWithGoogleDrive,
   syncWithGoogleDrive,
 } from './utils/googleDriveSync';
 
 export function App() {
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [selectedTopicId, setSelectedTopicId] = useState<string>(TOPICS[0].id);
   const [activeSession, setActiveSession] = useState<{
     mode: SessionMode;
@@ -56,16 +62,29 @@ export function App() {
   const [clientIdDraft, setClientIdDraft] = useState<string>(() => getSavedClientId());
   const [showFreezeModal, setShowFreezeModal] = useState(false);
   const [freezeReason, setFreezeReason] = useState('');
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [apiKeyDraft, setApiKeyDraft] = useState('');
+  const [showApiKey, setShowApiKey] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const latestProgressRef = useRef<ProgressState>(progress);
   latestProgressRef.current = progress;
+  const latestSettingsRef = useRef<AppSettings>(settings);
+  latestSettingsRef.current = settings;
 
   useEffect(() => {
     saveProgress(progress);
   }, [progress]);
 
-  const runDriveSync = async (interactive: boolean, stateOverride?: ProgressState) => {
+  useEffect(() => {
+    saveSettings(settings);
+  }, [settings]);
+
+  const runDriveSync = async (
+    interactive: boolean,
+    stateOverride?: ProgressState,
+    settingsOverride?: AppSettings
+  ) => {
     const cid = driveClientId.trim();
     if (!cid) {
       if (interactive) setShowDriveSetup(true);
@@ -79,11 +98,19 @@ export function App() {
         cid,
         interactive
       );
+      const settingsResult = await syncSettingsWithGoogleDrive(
+        settingsOverride ?? latestSettingsRef.current,
+        cid,
+        false
+      );
       setDriveConnected(true);
+      if (settingsResult.action === 'pulled') {
+        setSettings(settingsResult.settings);
+      }
       if (result.action === 'pulled') {
         setProgress(result.state);
         setDriveStatus('Updated from Google Drive');
-      } else if (result.action === 'pushed') {
+      } else if (result.action === 'pushed' || settingsResult.action === 'pushed') {
         setDriveStatus('Saved to Google Drive');
       } else {
         setDriveStatus('Up to date with Drive');
@@ -295,20 +322,148 @@ export function App() {
     e.target.value = '';
   };
 
+  const openSettingsModal = () => {
+    setApiKeyDraft(settings.geminiApiKey);
+    setShowApiKey(false);
+    setShowSettingsModal(true);
+  };
+
+  const handleSaveSettings = () => {
+    const nextSettings: AppSettings = {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      geminiApiKey: apiKeyDraft.trim(),
+    };
+    setSettings(nextSettings);
+    setShowSettingsModal(false);
+    if (driveConnected && driveClientId.trim()) {
+      setTimeout(() => {
+        void runDriveSync(false, undefined, nextSettings);
+      }, 80);
+    }
+  };
+
+  const settingsModalEl = showSettingsModal ? (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(23, 43, 56, 0.38)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 20,
+        zIndex: 70,
+      }}
+    >
+      <div
+        style={{
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border-soft)',
+          borderRadius: 'var(--radius-lg)',
+          padding: '26px 26px 22px',
+          maxWidth: 500,
+          width: '100%',
+          boxShadow: 'var(--shadow-lift)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Settings size={22} color="var(--fjord)" />
+          <h3 style={{ margin: 0, fontSize: '1.35rem' }}>Tutor &amp; App Settings</h3>
+        </div>
+
+        <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: '0.96rem' }}>
+          Paste your Gemini API key once below. It is saved locally and synced to{' '}
+          <code>lunde-norsk-settings.json</code> inside your <code>Lunde-Norsk</code> Google Drive
+          folder.
+        </p>
+
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            type={showApiKey ? 'text' : 'password'}
+            value={apiKeyDraft}
+            onChange={(e) => setApiKeyDraft(e.target.value)}
+            placeholder="AIza…"
+            style={{
+              flex: 1,
+              padding: '12px 14px',
+              borderRadius: 'var(--radius-sm)',
+              border: '1.5px solid var(--border-strong)',
+              fontSize: '0.98rem',
+              background: 'var(--bg-paper)',
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setShowApiKey((v) => !v)}
+            title={showApiKey ? 'Hide key' : 'Show key'}
+            style={{
+              padding: '0 12px',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--bg-soft)',
+            }}
+          >
+            {showApiKey ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={() => setShowSettingsModal(false)}
+            style={{
+              padding: '10px 16px',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--bg-soft)',
+              fontWeight: 700,
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveSettings}
+            style={{
+              padding: '10px 18px',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--fjord)',
+              color: '#FFFFFF',
+              fontWeight: 800,
+            }}
+          >
+            Save Settings
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   if (activeSession) {
     return (
-      <PracticeSession
-        mode={activeSession.mode}
-        questions={activeSession.questions}
-        preferKeyboard={progress.preferKeyboard}
-        onTogglePreferKeyboard={(next) =>
-          setProgress((prev) => ({ ...prev, preferKeyboard: next }))
-        }
-        onQuestionResult={handleQuestionResult}
-        onOverrideCorrect={handleOverrideCorrect}
-        onSessionComplete={handleSessionComplete}
-        onExit={() => setActiveSession(null)}
-      />
+      <>
+        <PracticeSession
+          mode={activeSession.mode}
+          questions={activeSession.questions}
+          preferKeyboard={progress.preferKeyboard}
+          geminiApiKey={settings.geminiApiKey}
+          onOpenSettings={openSettingsModal}
+          onTogglePreferKeyboard={(next) =>
+            setProgress((prev) => ({
+              ...prev,
+              updatedAt: new Date().toISOString(),
+              preferKeyboard: next,
+            }))
+          }
+          onQuestionResult={handleQuestionResult}
+          onOverrideCorrect={handleOverrideCorrect}
+          onSessionComplete={handleSessionComplete}
+          onExit={() => setActiveSession(null)}
+        />
+        {settingsModalEl}
+      </>
     );
   }
 
@@ -719,6 +874,24 @@ export function App() {
 
           <div style={{ display: 'flex', gap: 8 }}>
             <button
+              onClick={openSettingsModal}
+              title="Tutor API key & settings"
+              style={{
+                flex: 1,
+                padding: '9px 10px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--bg-soft)',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+              }}
+            >
+              <Settings size={15} /> Settings
+            </button>
+            <button
               onClick={handleExport}
               title="Download a .json backup file to your Downloads folder"
               style={{
@@ -727,14 +900,14 @@ export function App() {
                 borderRadius: 'var(--radius-sm)',
                 background: 'var(--bg-soft)',
                 fontWeight: 700,
-                fontSize: '0.85rem',
+                fontSize: '0.84rem',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6,
+                gap: 5,
               }}
             >
-              <Download size={15} /> File Backup
+              <Download size={15} /> Backup
             </button>
             <button
               onClick={() => fileInputRef.current?.click()}
@@ -745,11 +918,11 @@ export function App() {
                 borderRadius: 'var(--radius-sm)',
                 background: 'var(--bg-soft)',
                 fontWeight: 700,
-                fontSize: '0.85rem',
+                fontSize: '0.84rem',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6,
+                gap: 5,
               }}
             >
               <Upload size={15} /> Restore
@@ -1057,6 +1230,8 @@ export function App() {
           </div>
         </div>
       ) : null}
+
+      {settingsModalEl}
     </div>
   );
 }

@@ -70,3 +70,14 @@ export type SessionMode =
   | { kind: 'lesson'; topicId: string; lessonId: string; title: string }
   | { kind: 'topic-review'; topicId: string; title: string }
   | { kind: 'mistakes'; title: string };
+
+export interface AppSettings {
+  version: number;
+  updatedAt: string;
+  geminiApiKey: string;
+}
+
+export interface TutorMessage {
+  role: 'user' | 'model';
+  text: string;
+}

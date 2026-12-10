@@ -1,7 +1,10 @@
 import { parseImportedProgress } from '../store/progressStore';
-import { ProgressState } from '../types';
+import { parseImportedSettings } from '../store/settingsStore';
+import { AppSettings, ProgressState } from '../types';
 
+const DRIVE_FOLDER_NAME = 'Lunde-Norsk';
 const DRIVE_FILE_NAME = 'lunde-norsk-progress.json';
+const DRIVE_SETTINGS_FILE_NAME = 'lunde-norsk-settings.json';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const CLIENT_ID_STORAGE_KEY = 'lunde_gdrive_client_id';
 const CONNECTED_FLAG_KEY = 'lunde_gdrive_connected';
@@ -149,8 +152,39 @@ export async function ensureAccessToken(
   });
 }
 
-async function findDriveFileId(token: string): Promise<string | null> {
-  const q = encodeURIComponent(`name='${DRIVE_FILE_NAME}' and trashed=false`);
+async function findOrCreateAppFolderId(token: string): Promise<string | null> {
+  const q = encodeURIComponent(
+    `name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
+  );
+  const searchRes = await fetch(
+    `https://www.googleapis.com/drive/v3/files?spaces=drive&fields=files(id,name)&q=${q}`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (searchRes.ok) {
+    const data = (await searchRes.json()) as { files?: Array<{ id: string }> };
+    if (data.files?.[0]?.id) {
+      return data.files[0].id;
+    }
+  }
+
+  const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: DRIVE_FOLDER_NAME,
+      mimeType: 'application/vnd.google-apps.folder',
+    }),
+  });
+  if (!createRes.ok) return null;
+  const created = (await createRes.json()) as { id?: string };
+  return created.id ?? null;
+}
+
+async function findDriveFileByName(token: string, fileName: string): Promise<string | null> {
+  const q = encodeURIComponent(`name='${fileName}' and trashed=false`);
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files?spaces=drive&fields=files(id,name,modifiedTime)&q=${q}`,
     {
@@ -164,7 +198,7 @@ async function findDriveFileId(token: string): Promise<string | null> {
   return data.files?.[0]?.id ?? null;
 }
 
-async function downloadDriveFile(token: string, fileId: string): Promise<ProgressState | null> {
+async function downloadDriveText(token: string, fileId: string): Promise<string> {
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
     {
@@ -174,19 +208,23 @@ async function downloadDriveFile(token: string, fileId: string): Promise<Progres
   if (!res.ok) {
     throw new Error(`Drive download failed (${res.status})`);
   }
-  const text = await res.text();
-  return parseImportedProgress(text);
+  return res.text();
 }
 
-async function uploadDriveFile(
+async function uploadDriveJson(
   token: string,
-  state: ProgressState,
-  existingFileId: string | null
+  fileName: string,
+  payload: unknown,
+  existingFileId: string | null,
+  folderId: string | null
 ): Promise<void> {
-  const metadata = {
-    name: DRIVE_FILE_NAME,
+  const metadata: Record<string, unknown> = {
+    name: fileName,
     mimeType: 'application/json',
   };
+  if (!existingFileId && folderId) {
+    metadata.parents = [folderId];
+  }
   const boundary = '-------lunde_norsk_boundary';
   const body =
     `--${boundary}\r\n` +
@@ -194,7 +232,7 @@ async function uploadDriveFile(
     `${JSON.stringify(metadata)}\r\n` +
     `--${boundary}\r\n` +
     `Content-Type: application/json\r\n\r\n` +
-    `${JSON.stringify(state, null, 2)}\r\n` +
+    `${JSON.stringify(payload, null, 2)}\r\n` +
     `--${boundary}--`;
 
   const url = existingFileId
@@ -226,16 +264,18 @@ export async function syncWithGoogleDrive(
   interactive: boolean
 ): Promise<SyncResult> {
   const token = await ensureAccessToken(clientId, interactive);
-  const fileId = await findDriveFileId(token);
+  const fileId = await findDriveFileByName(token, DRIVE_FILE_NAME);
 
   if (!fileId) {
-    await uploadDriveFile(token, localState, null);
+    const folderId = await findOrCreateAppFolderId(token);
+    await uploadDriveJson(token, DRIVE_FILE_NAME, localState, null, folderId);
     return { action: 'pushed', state: localState };
   }
 
-  const remoteState = await downloadDriveFile(token, fileId);
+  const remoteText = await downloadDriveText(token, fileId);
+  const remoteState = parseImportedProgress(remoteText);
   if (!remoteState) {
-    await uploadDriveFile(token, localState, fileId);
+    await uploadDriveJson(token, DRIVE_FILE_NAME, localState, fileId, null);
     return { action: 'pushed', state: localState };
   }
 
@@ -246,9 +286,49 @@ export async function syncWithGoogleDrive(
     return { action: 'pulled', state: remoteState };
   }
   if (localTime > remoteTime + 1000) {
-    await uploadDriveFile(token, localState, fileId);
+    await uploadDriveJson(token, DRIVE_FILE_NAME, localState, fileId, null);
     return { action: 'pushed', state: localState };
   }
 
   return { action: 'up-to-date', state: localState };
+}
+
+export type SettingsSyncResult =
+  | { action: 'pulled'; settings: AppSettings }
+  | { action: 'pushed'; settings: AppSettings }
+  | { action: 'up-to-date'; settings: AppSettings };
+
+export async function syncSettingsWithGoogleDrive(
+  localSettings: AppSettings,
+  clientId: string,
+  interactive: boolean
+): Promise<SettingsSyncResult> {
+  const token = await ensureAccessToken(clientId, interactive);
+  const fileId = await findDriveFileByName(token, DRIVE_SETTINGS_FILE_NAME);
+
+  if (!fileId) {
+    const folderId = await findOrCreateAppFolderId(token);
+    await uploadDriveJson(token, DRIVE_SETTINGS_FILE_NAME, localSettings, null, folderId);
+    return { action: 'pushed', settings: localSettings };
+  }
+
+  const remoteText = await downloadDriveText(token, fileId);
+  const remoteSettings = parseImportedSettings(remoteText);
+  if (!remoteSettings) {
+    await uploadDriveJson(token, DRIVE_SETTINGS_FILE_NAME, localSettings, fileId, null);
+    return { action: 'pushed', settings: localSettings };
+  }
+
+  const localTime = Date.parse(localSettings.updatedAt || '1970-01-01T00:00:00Z') || 0;
+  const remoteTime = Date.parse(remoteSettings.updatedAt || '1970-01-01T00:00:00Z') || 0;
+
+  if (remoteTime > localTime + 1000) {
+    return { action: 'pulled', settings: remoteSettings };
+  }
+  if (localTime > remoteTime + 1000) {
+    await uploadDriveJson(token, DRIVE_SETTINGS_FILE_NAME, localSettings, fileId, null);
+    return { action: 'pushed', settings: localSettings };
+  }
+
+  return { action: 'up-to-date', settings: localSettings };
 }
