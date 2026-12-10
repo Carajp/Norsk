@@ -110,10 +110,18 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
       setTimeout(() => inputRef.current?.focus(), 60);
     }
 
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
     return () => {
       stopSpeech();
     };
   }, [currentIndex, currentQuestion, preferKeyboard, speechAvailable]);
+
+  useEffect(() => {
+    if (finished) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [finished]);
 
   if (questions.length === 0) {
     return (
@@ -152,7 +160,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     );
   }
 
-  if (finished) {
+  if (finished || !currentQuestion) {
     const lundeMsg =
       initialCorrect === initialTotal
         ? 'Strålende! Every single one spot on.'
