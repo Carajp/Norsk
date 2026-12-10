@@ -70,85 +70,82 @@ export function saveProgress(state: ProgressState): void {
   }
 }
 
+export function getYesterdayDateString(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return getLocalDateString(d);
+}
+
 /**
  * Returns the effective streak, accounting for:
- * - Today's freeze (if frozen today, streak is safe)
+ * - Indefinite freeze (if isFrozen is true, streak stays paused until resumed)
  * - 1-day grace (if 1 day was missed, 2 lessons today rescue the streak)
  */
 export function getEffectiveStreak(state: ProgressState): {
   count: number;
   completedToday: boolean;
-  frozenToday: boolean;
+  isFrozen: boolean;
   graceNeeded: number; // 0 = normal, 2 = missed yesterday so 2 lessons needed today
   graceDoneToday: number;
 } {
   const {
     count,
     lastCompletedDate,
-    frozenDate,
+    isFrozen = false,
     todayDate,
     todayLessons = 0,
   } = state.streak;
 
   const today = getLocalDateString();
-  const frozenToday = frozenDate === today;
   const doneTodayCount = todayDate === today ? todayLessons : 0;
 
-  if (count === 0 || (!lastCompletedDate && !frozenDate)) {
+  if (count === 0) {
     return {
       count: 0,
       completedToday: false,
-      frozenToday,
+      isFrozen: false,
       graceNeeded: 0,
       graceDoneToday: doneTodayCount,
     };
   }
 
-  // Most recent active day (either a completed lesson or a freeze)
-  const lastActive =
-    lastCompletedDate && frozenDate
-      ? lastCompletedDate > frozenDate
-        ? lastCompletedDate
-        : frozenDate
-      : lastCompletedDate || frozenDate;
-
-  if (!lastActive) {
+  if (isFrozen) {
     return {
-      count: 0,
-      completedToday: false,
-      frozenToday,
+      count,
+      completedToday: lastCompletedDate === today,
+      isFrozen: true,
       graceNeeded: 0,
       graceDoneToday: doneTodayCount,
     };
   }
 
-  const diff = daysBetweenDates(lastActive, today);
+  if (!lastCompletedDate) {
+    return {
+      count: 0,
+      completedToday: false,
+      isFrozen: false,
+      graceNeeded: 0,
+      graceDoneToday: doneTodayCount,
+    };
+  }
 
-  if (lastCompletedDate === today) {
+  const diff = daysBetweenDates(lastCompletedDate, today);
+
+  if (diff <= 0) {
     return {
       count,
       completedToday: true,
-      frozenToday,
+      isFrozen: false,
       graceNeeded: 0,
       graceDoneToday: doneTodayCount,
     };
   }
 
-  if (frozenToday) {
+  if (diff === 1) {
     return {
       count,
       completedToday: false,
-      frozenToday: true,
-      graceNeeded: 0,
-      graceDoneToday: doneTodayCount,
-    };
-  }
-
-  if (diff <= 1) {
-    return {
-      count,
-      completedToday: false,
-      frozenToday: false,
+      isFrozen: false,
       graceNeeded: 0,
       graceDoneToday: doneTodayCount,
     };
@@ -159,7 +156,7 @@ export function getEffectiveStreak(state: ProgressState): {
     return {
       count,
       completedToday: false,
-      frozenToday: false,
+      isFrozen: false,
       graceNeeded: 2,
       graceDoneToday: doneTodayCount,
     };
@@ -168,7 +165,7 @@ export function getEffectiveStreak(state: ProgressState): {
   return {
     count: 0,
     completedToday: false,
-    frozenToday: false,
+    isFrozen: false,
     graceNeeded: 0,
     graceDoneToday: doneTodayCount,
   };
@@ -176,6 +173,7 @@ export function getEffectiveStreak(state: ProgressState): {
 
 /**
  * Advances streak when a full lesson is completed today, regardless of score.
+ * If streak is currently frozen, keeps it frozen until the user explicitly resumes it.
  * If 1 day was missed (diff === 2), requires 2 lessons today to rescue & advance.
  */
 export function recordStreakCompletion(state: ProgressState): ProgressState {
@@ -183,12 +181,23 @@ export function recordStreakCompletion(state: ProgressState): ProgressState {
   const {
     count,
     lastCompletedDate,
-    frozenDate,
+    isFrozen = false,
     todayDate,
     todayLessons = 0,
   } = state.streak;
 
   const nextTodayLessons = todayDate === today ? todayLessons + 1 : 1;
+
+  if (isFrozen) {
+    return {
+      ...state,
+      streak: {
+        ...state.streak,
+        todayDate: today,
+        todayLessons: nextTodayLessons,
+      },
+    };
+  }
 
   if (lastCompletedDate === today) {
     return {
@@ -201,20 +210,13 @@ export function recordStreakCompletion(state: ProgressState): ProgressState {
     };
   }
 
-  const lastActive =
-    lastCompletedDate && frozenDate
-      ? lastCompletedDate > frozenDate
-        ? lastCompletedDate
-        : frozenDate
-      : lastCompletedDate || frozenDate;
-
-  if (!lastActive || count === 0) {
+  if (!lastCompletedDate || count === 0) {
     return {
       ...state,
       streak: {
         count: 1,
         lastCompletedDate: today,
-        frozenDate: frozenDate ?? null,
+        isFrozen: false,
         todayDate: today,
         todayLessons: nextTodayLessons,
         gracePendingDate: null,
@@ -222,7 +224,7 @@ export function recordStreakCompletion(state: ProgressState): ProgressState {
     };
   }
 
-  const diff = daysBetweenDates(lastActive, today);
+  const diff = daysBetweenDates(lastCompletedDate, today);
 
   if (diff <= 1) {
     return {
@@ -230,7 +232,7 @@ export function recordStreakCompletion(state: ProgressState): ProgressState {
       streak: {
         count: count + 1,
         lastCompletedDate: today,
-        frozenDate: frozenDate ?? null,
+        isFrozen: false,
         todayDate: today,
         todayLessons: nextTodayLessons,
         gracePendingDate: null,
@@ -246,7 +248,7 @@ export function recordStreakCompletion(state: ProgressState): ProgressState {
         streak: {
           count: count + 1,
           lastCompletedDate: today,
-          frozenDate: frozenDate ?? null,
+          isFrozen: false,
           todayDate: today,
           todayLessons: nextTodayLessons,
           gracePendingDate: null,
@@ -270,7 +272,7 @@ export function recordStreakCompletion(state: ProgressState): ProgressState {
     streak: {
       count: 1,
       lastCompletedDate: today,
-      frozenDate: frozenDate ?? null,
+      isFrozen: false,
       todayDate: today,
       todayLessons: nextTodayLessons,
       gracePendingDate: null,
@@ -288,8 +290,27 @@ export function freezeStreakToday(state: ProgressState): ProgressState {
     updatedAt: new Date().toISOString(),
     streak: {
       ...state.streak,
+      isFrozen: true,
       frozenDate: today,
       gracePendingDate: null,
+    },
+  };
+}
+
+export function resumeStreak(state: ProgressState): ProgressState {
+  const today = getLocalDateString();
+  const yesterday = getYesterdayDateString();
+  const alreadyDoneToday = state.streak.todayDate === today && (state.streak.todayLessons ?? 0) > 0;
+
+  return {
+    ...state,
+    updatedAt: new Date().toISOString(),
+    streak: {
+      ...state.streak,
+      isFrozen: false,
+      frozenDate: null,
+      gracePendingDate: null,
+      lastCompletedDate: alreadyDoneToday ? today : yesterday,
     },
   };
 }

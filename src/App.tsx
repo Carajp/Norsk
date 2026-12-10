@@ -25,6 +25,7 @@ import {
   loadProgress,
   parseImportedProgress,
   recordStreakCompletion,
+  resumeStreak,
   saveProgress,
   selectLessonQuestions,
   selectTopicReviewQuestions,
@@ -308,10 +309,24 @@ export function App() {
     }
   };
 
-  const lundeGreeting = streakInfo.completedToday
-    ? `Godt jobbet! Today’s lesson is done (${streakInfo.count}-day streak).`
-    : streakInfo.frozenToday
-      ? `Streak safely frozen for today (${streakInfo.count}d). Take care of yourself!`
+  const handleResumeStreak = () => {
+    let updatedState: ProgressState | null = null;
+    setProgress((prev) => {
+      const next = resumeStreak(prev);
+      updatedState = next;
+      return next;
+    });
+    if (driveConnected && driveClientId.trim()) {
+      setTimeout(() => {
+        void runDriveSync(false, updatedState ?? undefined);
+      }, 80);
+    }
+  };
+
+  const lundeGreeting = streakInfo.isFrozen
+    ? `Streak paused safely at ${streakInfo.count}d. Tap Resume Streak whenever you’re ready!`
+    : streakInfo.completedToday
+      ? `Godt jobbet! Today’s lesson is done (${streakInfo.count}-day streak).`
       : streakInfo.graceNeeded === 2
         ? `One-day grace active! Do ${2 - streakInfo.graceDoneToday} more lesson${
             2 - streakInfo.graceDoneToday === 1 ? '' : 's'
@@ -352,7 +367,7 @@ export function App() {
               style={{
                 padding: '12px 12px',
                 borderRadius: 'var(--radius-md)',
-                background: streakInfo.frozenToday
+                background: streakInfo.isFrozen
                   ? 'var(--fjord-soft)'
                   : streakInfo.graceNeeded === 2
                     ? 'var(--amber-soft)'
@@ -360,7 +375,7 @@ export function App() {
                       ? 'var(--pine-soft)'
                       : 'var(--bg-soft)',
                 border: `1px solid ${
-                  streakInfo.frozenToday
+                  streakInfo.isFrozen
                     ? 'var(--fjord)'
                     : streakInfo.graceNeeded === 2
                       ? 'var(--amber)'
@@ -369,7 +384,7 @@ export function App() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
-                {streakInfo.frozenToday ? (
+                {streakInfo.isFrozen ? (
                   <Snowflake size={18} color="var(--fjord)" />
                 ) : (
                   <Flame
@@ -380,8 +395,8 @@ export function App() {
                 <span>{streakInfo.count}d</span>
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
-                {streakInfo.frozenToday
-                  ? 'Frozen today'
+                {streakInfo.isFrozen
+                  ? 'Streak frozen'
                   : streakInfo.graceNeeded === 2
                     ? `Grace: ${streakInfo.graceDoneToday}/2`
                     : streakInfo.completedToday
@@ -416,7 +431,25 @@ export function App() {
             </button>
           </div>
 
-          {streakInfo.count > 0 && !streakInfo.completedToday && !streakInfo.frozenToday ? (
+          {streakInfo.isFrozen ? (
+            <button
+              onClick={handleResumeStreak}
+              style={{
+                padding: '8px 10px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--fjord)',
+                color: '#FFFFFF',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              <Play size={14} fill="currentColor" /> Resume Streak
+            </button>
+          ) : streakInfo.count > 0 && !streakInfo.completedToday ? (
             <button
               onClick={() => setShowFreezeModal(true)}
               style={{
@@ -432,7 +465,7 @@ export function App() {
                 gap: 6,
               }}
             >
-              <Snowflake size={14} color="var(--fjord)" /> Freeze streak for today
+              <Snowflake size={14} color="var(--fjord)" /> Freeze Streak
             </button>
           ) : null}
         </div>
@@ -947,8 +980,8 @@ export function App() {
             </div>
 
             <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: '0.98rem' }}>
-              Oh, let me know what’s getting in the way today—I’ll keep your {streakInfo.count}-day
-              streak safe.
+              Oh, let me know what’s getting in the way—I’ll pause your {streakInfo.count}-day streak
+              until you click <strong>Resume Streak</strong>.
             </p>
 
             <input

@@ -56,11 +56,19 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     translation: string | null;
   } | null>(null);
   const [peekBankMode, setPeekBankMode] = useState(false);
+  const [draggingTrayIdx, setDraggingTrayIdx] = useState<number | null>(null);
 
   const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [finished, setFinished] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    tokenIdx: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  }>({ active: false, tokenIdx: -1, startX: 0, startY: 0, moved: false });
   const speechAvailable = isSpeechSupported();
 
   const currentQuestion = queue[currentIndex];
@@ -261,6 +269,74 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   const handleRemoveToken = (idx: number) => {
     if (feedback !== 'idle') return;
     setSelectedTokens((prev) => prev.filter((t) => t.idx !== idx));
+  };
+
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const ds = dragStateRef.current;
+      if (!ds.active) return;
+
+      const dist = Math.hypot(e.clientX - ds.startX, e.clientY - ds.startY);
+      if (!ds.moved && dist > 6) {
+        ds.moved = true;
+        setDraggingTrayIdx(ds.tokenIdx);
+      }
+
+      if (ds.moved) {
+        const els = document.elementsFromPoint(e.clientX, e.clientY);
+        for (const el of els) {
+          const posAttr = el.getAttribute('data-tray-pos');
+          if (posAttr !== null) {
+            const targetPos = Number(posAttr);
+            setSelectedTokens((prev) => {
+              const currentPos = prev.findIndex((t) => t.idx === ds.tokenIdx);
+              if (currentPos === -1 || currentPos === targetPos) return prev;
+              const next = [...prev];
+              const [movedItem] = next.splice(currentPos, 1);
+              next.splice(targetPos, 0, movedItem);
+              return next;
+            });
+            break;
+          }
+        }
+      }
+    };
+
+    const handlePointerUp = () => {
+      const ds = dragStateRef.current;
+      if (!ds.active) return;
+      const wasMoved = ds.moved;
+      const tokenIdx = ds.tokenIdx;
+      ds.active = false;
+      ds.moved = false;
+      ds.tokenIdx = -1;
+      setDraggingTrayIdx(null);
+
+      if (!wasMoved) {
+        handleRemoveToken(tokenIdx);
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [feedback]);
+
+  const handleTrayPointerDown = (e: React.PointerEvent, tokenIdx: number) => {
+    if (feedback !== 'idle' || e.button > 0) return;
+    e.preventDefault();
+    dragStateRef.current = {
+      active: true,
+      tokenIdx,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+    };
   };
 
   const handleWordClick = (idx: number, rawWord: string) => {
@@ -648,27 +724,38 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
             >
               {selectedTokens.length === 0 ? (
                 <span style={{ color: 'var(--ink-muted)', fontSize: '1rem' }}>
-                  Tap words below to build your answer…
+                  Tap words below to build your answer (press &amp; drag words here to reorder)…
                 </span>
               ) : (
-                selectedTokens.map((tok) => (
-                  <button
-                    key={tok.idx}
-                    disabled={feedback !== 'idle'}
-                    onClick={() => handleRemoveToken(tok.idx)}
-                    style={{
-                      padding: '10px 15px',
-                      borderRadius: 'var(--radius-sm)',
-                      background: 'var(--bg-card)',
-                      border: '1.5px solid var(--fjord)',
-                      fontSize: '1.08rem',
-                      fontWeight: 700,
-                      boxShadow: '0 2px 0 var(--border-soft)',
-                    }}
-                  >
-                    {tok.text}
-                  </button>
-                ))
+                selectedTokens.map((tok, pos) => {
+                  const isDragging = draggingTrayIdx === tok.idx;
+                  return (
+                    <button
+                      key={tok.idx}
+                      type="button"
+                      data-tray-pos={pos}
+                      disabled={feedback !== 'idle'}
+                      onPointerDown={(e) => handleTrayPointerDown(e, tok.idx)}
+                      style={{
+                        padding: '10px 15px',
+                        borderRadius: 'var(--radius-sm)',
+                        background: isDragging ? 'var(--fjord-soft)' : 'var(--bg-card)',
+                        border: `1.5px solid ${isDragging ? 'var(--terracotta)' : 'var(--fjord)'}`,
+                        fontSize: '1.08rem',
+                        fontWeight: 700,
+                        touchAction: 'none',
+                        cursor: feedback === 'idle' ? 'grab' : 'default',
+                        transform: isDragging ? 'scale(1.06)' : 'none',
+                        boxShadow: isDragging
+                          ? '0 6px 14px rgba(23, 43, 56, 0.16)'
+                          : '0 2px 0 var(--border-soft)',
+                        userSelect: 'none',
+                      }}
+                    >
+                      {tok.text}
+                    </button>
+                  );
+                })
               )}
 
               {selectedTokens.length > 0 && feedback === 'idle' ? (
