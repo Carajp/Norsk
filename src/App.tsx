@@ -449,7 +449,7 @@ export function App() {
             >
               <Play size={14} fill="currentColor" /> Resume Streak
             </button>
-          ) : streakInfo.count > 0 && !streakInfo.completedToday ? (
+          ) : streakInfo.count > 0 ? (
             <button
               onClick={() => setShowFreezeModal(true)}
               style={{
