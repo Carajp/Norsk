@@ -217,12 +217,17 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   }
 
   if (finished || !currentQuestion) {
+    const countsForStreak = mode.kind !== 'mistakes' || initialTotal >= 10;
     const lundeMsg =
       initialCorrect === initialTotal
         ? 'Strålende! Every single one spot on.'
         : initialCorrect >= Math.ceil(initialTotal * 0.7)
-          ? 'Flott jobbet! A really solid session—and your streak is ticked off for today.'
-          : 'Godt kjempet! Repetition is how it sticks, and your streak still counts for today.';
+          ? countsForStreak
+            ? 'Flott jobbet! A really solid session—and your streak is ticked off for today.'
+            : 'Flott jobbet! Those mistakes are cleared.'
+          : countsForStreak
+            ? 'Godt kjempet! Repetition is how it sticks, and your streak still counts for today.'
+            : 'Godt kjempet! Repetition is how it sticks.';
 
     return (
       <div className="main-pane" style={{ maxWidth: 760, margin: '0 auto' }}>
@@ -262,7 +267,9 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
               {initialCorrect} / {initialTotal}
             </div>
             <div style={{ color: 'var(--ink-secondary)', fontSize: '0.98rem' }}>
-              Score on first pass · Daily streak updated
+              {countsForStreak
+                ? 'Score on first pass · Daily streak updated'
+                : 'Score on first pass · Under 10 mistakes (does not count toward streak)'}
             </div>
           </div>
 

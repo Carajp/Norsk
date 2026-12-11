@@ -168,7 +168,8 @@ export function App() {
     const mistakeQuestions = progress.mistakeIds
       .map((id) => ALL_QUESTIONS_BY_ID[id])
       .filter(Boolean);
-    const picked = shuffleArray(mistakeQuestions).slice(0, 10);
+    // Present the oldest 10 mistakes first
+    const picked = mistakeQuestions.slice(0, 10);
     setActiveSession({
       mode: {
         kind: 'mistakes',
@@ -227,8 +228,11 @@ export function App() {
   const handleSessionComplete = (initialCorrect: number, initialTotal: number) => {
     if (!activeSession) return;
     let updatedState: ProgressState | null = null;
+    const countsForStreak =
+      activeSession.mode.kind !== 'mistakes' || initialTotal >= 10;
+
     setProgress((prev) => {
-      let next = recordStreakCompletion(prev);
+      let next = countsForStreak ? recordStreakCompletion(prev) : prev;
 
       if (activeSession.mode.kind === 'lesson') {
         const lid = activeSession.mode.lessonId;
