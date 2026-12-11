@@ -29,6 +29,7 @@ export function createInitialProgress(): ProgressState {
   return {
     version: 1,
     updatedAt: new Date(0).toISOString(),
+    totalScore: 0,
     streak: {
       count: 0,
       lastCompletedDate: null,
@@ -51,6 +52,7 @@ export function loadProgress(): ProgressState {
         typeof parsed.updatedAt === 'string'
           ? parsed.updatedAt
           : new Date().toISOString(),
+      totalScore: typeof parsed.totalScore === 'number' ? parsed.totalScore : 0,
       streak: parsed.streak ?? { count: 0, lastCompletedDate: null },
       lessons: parsed.lessons ?? {},
       mistakeIds: Array.isArray(parsed.mistakeIds) ? parsed.mistakeIds : [],
@@ -395,6 +397,7 @@ export function parseImportedProgress(jsonText: string): ProgressState | null {
         typeof parsed.updatedAt === 'string'
           ? parsed.updatedAt
           : new Date().toISOString(),
+      totalScore: typeof parsed.totalScore === 'number' ? parsed.totalScore : 0,
       streak: parsed.streak ?? { count: 0, lastCompletedDate: null },
       lessons: parsed.lessons ?? {},
       mistakeIds: Array.isArray(parsed.mistakeIds) ? parsed.mistakeIds : [],

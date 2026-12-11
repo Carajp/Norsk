@@ -56,6 +56,7 @@ export interface StreakState {
 export interface ProgressState {
   version: number;
   updatedAt: string;
+  totalScore: number;
   streak: StreakState;
   lessons: Record<string, LessonProgress>;
   mistakeIds: string[];

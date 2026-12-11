@@ -14,6 +14,7 @@ import {
   Settings,
   Shuffle,
   Snowflake,
+  Star,
   Upload,
 } from 'lucide-react';
 import { LundeHelper } from './components/LundeHelper';
@@ -199,6 +200,7 @@ export function App() {
       return {
         ...prev,
         updatedAt: new Date().toISOString(),
+        totalScore: isCorrect ? (prev.totalScore ?? 0) + 1 : prev.totalScore ?? 0,
         mistakeIds: Array.from(mistakeSet),
         questionMissCounts: nextMissCounts,
       };
@@ -218,6 +220,7 @@ export function App() {
       return {
         ...prev,
         updatedAt: new Date().toISOString(),
+        totalScore: (prev.totalScore ?? 0) + 1,
         mistakeIds: Array.from(mistakeSet),
         questionMissCounts: nextMissCounts,
       };
@@ -608,6 +611,35 @@ export function App() {
                 {mistakeCount > 0 ? 'Fix mistakes' : 'No mistakes'}
               </div>
             </button>
+          </div>
+
+          <div
+            style={{
+              padding: '10px 14px',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--bg-soft)',
+              border: '1px solid var(--border-soft)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+              <Star size={16} color="var(--amber)" />
+              <span>Score</span>
+            </div>
+            <div
+              style={{
+                fontWeight: 800,
+                fontSize: '1.08rem',
+                fontVariantNumeric: 'tabular-nums',
+                color: 'var(--fjord)',
+                letterSpacing: '0.01em',
+              }}
+            >
+              {(progress.totalScore ?? 0).toLocaleString('en-GB')}
+            </div>
           </div>
 
           {streakInfo.isFrozen ? (
