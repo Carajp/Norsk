@@ -250,6 +250,7 @@ export function App() {
 
       next = { ...next, updatedAt: new Date().toISOString() };
       updatedState = next;
+      saveProgress(next);
       return next;
     });
 

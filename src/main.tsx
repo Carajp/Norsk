@@ -5,16 +5,20 @@ import './index.css';
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  errorMsg: string;
 }
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
   ErrorBoundaryState
 > {
-  state: ErrorBoundaryState = { hasError: false };
+  state: ErrorBoundaryState = { hasError: false, errorMsg: '' };
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(err: unknown): ErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMsg: err instanceof Error ? err.message : String(err ?? ''),
+    };
   }
 
   render() {

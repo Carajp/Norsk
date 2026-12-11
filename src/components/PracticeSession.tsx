@@ -123,6 +123,62 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     }
   }, [finished]);
 
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const ds = dragStateRef.current;
+      if (!ds.active) return;
+
+      const dist = Math.hypot(e.clientX - ds.startX, e.clientY - ds.startY);
+      if (!ds.moved && dist > 6) {
+        ds.moved = true;
+        setDraggingTrayIdx(ds.tokenIdx);
+      }
+
+      if (ds.moved) {
+        const els = document.elementsFromPoint(e.clientX, e.clientY);
+        for (const el of els) {
+          const posAttr = el.getAttribute('data-tray-pos');
+          if (posAttr !== null) {
+            const targetPos = Number(posAttr);
+            setSelectedTokens((prev) => {
+              const currentPos = prev.findIndex((t) => t.idx === ds.tokenIdx);
+              if (currentPos === -1 || currentPos === targetPos) return prev;
+              const next = [...prev];
+              const [movedItem] = next.splice(currentPos, 1);
+              next.splice(targetPos, 0, movedItem);
+              return next;
+            });
+            break;
+          }
+        }
+      }
+    };
+
+    const handlePointerUp = () => {
+      const ds = dragStateRef.current;
+      if (!ds.active) return;
+      const wasMoved = ds.moved;
+      const tokenIdx = ds.tokenIdx;
+      ds.active = false;
+      ds.moved = false;
+      ds.tokenIdx = -1;
+      setDraggingTrayIdx(null);
+
+      if (!wasMoved && feedback === 'idle') {
+        setSelectedTokens((prev) => prev.filter((t) => t.idx !== tokenIdx));
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [feedback]);
+
   if (questions.length === 0) {
     return (
       <div className="main-pane" style={{ maxWidth: 760, margin: '0 auto' }}>
@@ -298,67 +354,6 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     }
     setSelectedTokens((prev) => [...prev, tok]);
   };
-
-  const handleRemoveToken = (idx: number) => {
-    if (feedback !== 'idle') return;
-    setSelectedTokens((prev) => prev.filter((t) => t.idx !== idx));
-  };
-
-  useEffect(() => {
-    const handlePointerMove = (e: PointerEvent) => {
-      const ds = dragStateRef.current;
-      if (!ds.active) return;
-
-      const dist = Math.hypot(e.clientX - ds.startX, e.clientY - ds.startY);
-      if (!ds.moved && dist > 6) {
-        ds.moved = true;
-        setDraggingTrayIdx(ds.tokenIdx);
-      }
-
-      if (ds.moved) {
-        const els = document.elementsFromPoint(e.clientX, e.clientY);
-        for (const el of els) {
-          const posAttr = el.getAttribute('data-tray-pos');
-          if (posAttr !== null) {
-            const targetPos = Number(posAttr);
-            setSelectedTokens((prev) => {
-              const currentPos = prev.findIndex((t) => t.idx === ds.tokenIdx);
-              if (currentPos === -1 || currentPos === targetPos) return prev;
-              const next = [...prev];
-              const [movedItem] = next.splice(currentPos, 1);
-              next.splice(targetPos, 0, movedItem);
-              return next;
-            });
-            break;
-          }
-        }
-      }
-    };
-
-    const handlePointerUp = () => {
-      const ds = dragStateRef.current;
-      if (!ds.active) return;
-      const wasMoved = ds.moved;
-      const tokenIdx = ds.tokenIdx;
-      ds.active = false;
-      ds.moved = false;
-      ds.tokenIdx = -1;
-      setDraggingTrayIdx(null);
-
-      if (!wasMoved) {
-        handleRemoveToken(tokenIdx);
-      }
-    };
-
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
-    };
-  }, [feedback]);
 
   const handleTrayPointerDown = (e: React.PointerEvent, tokenIdx: number) => {
     if (feedback !== 'idle' || e.button > 0) return;
