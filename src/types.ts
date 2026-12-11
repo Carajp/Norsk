@@ -35,6 +35,37 @@ export interface Topic {
   lessons: Lesson[];
 }
 
+export interface Stage {
+  id: string;
+  number: number;
+  title: string;
+  subtitle?: string;
+  topics: Topic[];
+}
+
+export interface Level {
+  id: string;
+  code: string;
+  title: string;
+  label: string;
+  subtitle?: string;
+  stages: Stage[];
+}
+
+export interface Course {
+  id: string;
+  language: string;
+  norskLanguage: string;
+  levels: Level[];
+}
+
+export interface CourseLocation {
+  languageId: string;
+  levelId: string;
+  stageId: string;
+  topicId: string;
+}
+
 export interface LessonProgress {
   lastScore: number | null;
   lastTotal: number;

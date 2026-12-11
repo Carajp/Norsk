@@ -1,8 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Award,
-  Check,
   Cloud,
   CloudOff,
   Download,
@@ -12,20 +10,30 @@ import {
   Play,
   RefreshCw,
   Settings,
-  Shuffle,
+  SlidersHorizontal,
   Snowflake,
   Star,
   Upload,
+  X,
 } from 'lucide-react';
+import { BrowseView, CourseBrowserViews } from './components/CourseBrowserViews';
+import { CourseNavigator } from './components/CourseNavigator';
 import { LundeHelper } from './components/LundeHelper';
-import { NordicDecor } from './components/NordicDecor';
 import { PracticeSession } from './components/PracticeSession';
-import { ALL_QUESTIONS_BY_ID, TOPICS, findLesson, findTopic } from './data/topics';
+import {
+  ALL_QUESTIONS_BY_ID,
+  COURSE,
+  findLesson,
+  findLevel,
+  findStage,
+  findTopic,
+  resolveLocation,
+} from './data/course';
+import { loadLastLocation, saveLastLocation } from './store/locationStore';
 import {
   exportProgressJson,
   freezeStreakToday,
   getEffectiveStreak,
-  getLessonStaleness,
   loadProgress,
   parseImportedProgress,
   recordStreakCompletion,
@@ -35,7 +43,13 @@ import {
   selectTopicReviewQuestions,
 } from './store/progressStore';
 import { loadSettings, saveSettings } from './store/settingsStore';
-import { AppSettings, ProgressState, Question, SessionMode } from './types';
+import {
+  AppSettings,
+  CourseLocation,
+  ProgressState,
+  Question,
+  SessionMode,
+} from './types';
 import {
   getSavedClientId,
   isDriveConnectedFlag,
@@ -45,10 +59,35 @@ import {
   syncWithGoogleDrive,
 } from './utils/googleDriveSync';
 
+function useCompactViewport(maxWidthPx = 860): boolean {
+  const [isCompact, setIsCompact] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia(`(max-width: ${maxWidthPx}px)`).matches
+      : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia(`(max-width: ${maxWidthPx}px)`);
+    const onChange = (e: MediaQueryListEvent) => setIsCompact(e.matches);
+    setIsCompact(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [maxWidthPx]);
+
+  return isCompact;
+}
+
 export function App() {
+  const isCompact = useCompactViewport(860);
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
-  const [selectedTopicId, setSelectedTopicId] = useState<string>(TOPICS[0].id);
+
+  // Restores last selected Level -> Stage -> Topic on reopening
+  const [location, setLocation] = useState<CourseLocation>(() => loadLastLocation());
+  const [browseView, setBrowseView] = useState<BrowseView>('topic');
+  const [browsingLevelId, setBrowsingLevelId] = useState<string>(() => loadLastLocation().levelId);
+  const [browsingStageId, setBrowsingStageId] = useState<string>(() => loadLastLocation().stageId);
+
   const [activeSession, setActiveSession] = useState<{
     mode: SessionMode;
     questions: Question[];
@@ -63,10 +102,12 @@ export function App() {
   const [showFreezeModal, setShowFreezeModal] = useState(false);
   const [freezeReason, setFreezeReason] = useState('');
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showUtilitiesSheet, setShowUtilitiesSheet] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mainPaneRef = useRef<HTMLElement>(null);
   const latestProgressRef = useRef<ProgressState>(progress);
   latestProgressRef.current = progress;
   const latestSettingsRef = useRef<AppSettings>(settings);
@@ -79,6 +120,17 @@ export function App() {
   useEffect(() => {
     saveSettings(settings);
   }, [settings]);
+
+  useEffect(() => {
+    saveLastLocation(location);
+  }, [location]);
+
+  // Close mobile utilities sheet automatically if viewport widens to tablet/desktop
+  useEffect(() => {
+    if (!isCompact && showUtilitiesSheet) {
+      setShowUtilitiesSheet(false);
+    }
+  }, [isCompact, showUtilitiesSheet]);
 
   const runDriveSync = async (
     interactive: boolean,
@@ -131,9 +183,67 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const activeTopic = findTopic(selectedTopicId) ?? TOPICS[0];
+  const resolvedLocation = useMemo(() => resolveLocation(location), [location]);
+  const browsingLevel = useMemo(
+    () => findLevel(browsingLevelId) ?? resolvedLocation.level,
+    [browsingLevelId, resolvedLocation.level]
+  );
+  const browsingStage = useMemo(
+    () =>
+      findStage(browsingLevel.id, browsingStageId) ??
+      browsingLevel.stages[0] ??
+      resolvedLocation.stage,
+    [browsingLevel, browsingStageId, resolvedLocation.stage]
+  );
+
   const streakInfo = getEffectiveStreak(progress);
   const mistakeCount = progress.mistakeIds.length;
+
+  const scrollContentToTop = () => {
+    if (mainPaneRef.current) {
+      mainPaneRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleSelectTopic = (levelId: string, stageId: string, topicId: string) => {
+    const resolved = resolveLocation({ languageId: COURSE.id, levelId, stageId, topicId });
+    const nextLoc: CourseLocation = {
+      languageId: resolved.course.id,
+      levelId: resolved.level.id,
+      stageId: resolved.stage.id,
+      topicId: resolved.topic.id,
+    };
+    setLocation(nextLoc);
+    setBrowsingLevelId(resolved.level.id);
+    setBrowsingStageId(resolved.stage.id);
+    setBrowseView('topic');
+    scrollContentToTop();
+  };
+
+  const handleBrowseLevels = () => {
+    setBrowseView('levels');
+    scrollContentToTop();
+  };
+
+  const handleBrowseLevel = (levelId: string) => {
+    const level = findLevel(levelId) ?? resolvedLocation.level;
+    setBrowsingLevelId(level.id);
+    if (!level.stages.some((s) => s.id === browsingStageId)) {
+      setBrowsingStageId(level.stages[0].id);
+    }
+    setBrowseView('level');
+    scrollContentToTop();
+  };
+
+  const handleBrowseStage = (levelId: string, stageId: string) => {
+    const level = findLevel(levelId) ?? resolvedLocation.level;
+    const stage = level.stages.find((s) => s.id === stageId) ?? level.stages[0];
+    setBrowsingLevelId(level.id);
+    setBrowsingStageId(stage.id);
+    setBrowseView('stage');
+    scrollContentToTop();
+  };
 
   const startLesson = (topicId: string, lessonId: string) => {
     const lesson = findLesson(topicId, lessonId);
@@ -331,6 +441,7 @@ export function App() {
   const openSettingsModal = () => {
     setApiKeyDraft(settings.geminiApiKey);
     setShowApiKey(false);
+    setShowUtilitiesSheet(false);
     setShowSettingsModal(true);
   };
 
@@ -350,95 +461,52 @@ export function App() {
   };
 
   const settingsModalEl = showSettingsModal ? (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(23, 43, 56, 0.38)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 20,
-        zIndex: 70,
-      }}
-    >
-      <div
-        style={{
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border-soft)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '26px 26px 22px',
-          maxWidth: 500,
-          width: '100%',
-          boxShadow: 'var(--shadow-lift)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 16,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Settings size={22} color="var(--fjord)" />
-          <h3 style={{ margin: 0, fontSize: '1.35rem' }}>Tutor &amp; App Settings</h3>
+    <div className="modal-backdrop" role="presentation">
+      <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div className="modal-header">
+          <Settings size={22} color="var(--fjord)" aria-hidden="true" />
+          <h3 id="settings-title" className="modal-title">
+            Tutor &amp; App Settings
+          </h3>
         </div>
 
-        <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: '0.96rem' }}>
+        <p className="modal-copy">
           Paste your Gemini API key once below. It is saved locally and synced to{' '}
           <code>lunde-norsk-settings.json</code> inside your <code>Lunde-Norsk</code> Google Drive
           folder.
         </p>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="modal-input-row">
           <input
             type={showApiKey ? 'text' : 'password'}
             value={apiKeyDraft}
             onChange={(e) => setApiKeyDraft(e.target.value)}
             placeholder="AIza…"
-            style={{
-              flex: 1,
-              padding: '12px 14px',
-              borderRadius: 'var(--radius-sm)',
-              border: '1.5px solid var(--border-strong)',
-              fontSize: '0.98rem',
-              background: 'var(--bg-paper)',
-            }}
+            className="modal-input"
           />
           <button
             type="button"
             onClick={() => setShowApiKey((v) => !v)}
             title={showApiKey ? 'Hide key' : 'Show key'}
-            style={{
-              padding: '0 12px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--bg-soft)',
-            }}
+            aria-label={showApiKey ? 'Hide key' : 'Show key'}
+            className="modal-icon-btn"
           >
-            {showApiKey ? <EyeOff size={18} /> : <Eye size={18} />}
+            {showApiKey ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
           </button>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <div className="modal-actions">
           <button
             type="button"
             onClick={() => setShowSettingsModal(false)}
-            style={{
-              padding: '10px 16px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--bg-soft)',
-              fontWeight: 700,
-            }}
+            className="btn-tonal"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={handleSaveSettings}
-            style={{
-              padding: '10px 18px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--fjord)',
-              color: '#FFFFFF',
-              fontWeight: 800,
-            }}
+            className="btn-primary"
           >
             Save Settings
           </button>
@@ -516,698 +584,416 @@ export function App() {
           ? `Hei! One full lesson today keeps your ${streakInfo.count}-day streak alive.`
           : 'Hei Caroline! Ready for a calm 10-question session?';
 
-  return (
-    <div className="app-shell">
-      {/* Left Sidebar (Landscape Tablet Rail) */}
-      <aside className="sidebar">
-        <div>
-          <div
-            style={{
-              fontSize: '0.82rem',
-              fontWeight: 800,
-              textTransform: 'uppercase',
-              letterSpacing: '0.08em',
-              color: 'var(--fjord)',
-            }}
-          >
-            Norsk Bokmål · Intermediate
-          </div>
-          <h1 style={{ margin: '2px 0 0', fontSize: '1.75rem' }}>Lunde</h1>
+  const streakFreezeActionEl = streakInfo.isFrozen ? (
+    <button type="button" onClick={handleResumeStreak} className="btn-resume-streak">
+      <Play size={14} fill="currentColor" aria-hidden="true" />
+      <span>Resume Streak</span>
+    </button>
+  ) : streakInfo.count > 0 ? (
+    <button
+      type="button"
+      onClick={() => {
+        setShowUtilitiesSheet(false);
+        setShowFreezeModal(true);
+      }}
+      className="btn-freeze-streak"
+    >
+      <Snowflake size={14} color="var(--fjord)" aria-hidden="true" />
+      <span>Freeze Streak</span>
+    </button>
+  ) : null;
+
+  const syncAndBackupPanelEl = (
+    <div className="utilities-panel">
+      <div className={`drive-card${driveConnected ? ' is-connected' : ''}`}>
+        <div className="drive-card-row">
+          <span className="drive-card-label">
+            {driveConnected ? <Cloud size={15} aria-hidden="true" /> : <CloudOff size={15} aria-hidden="true" />}
+            <span>{driveConnected ? 'Google Drive Sync' : 'Sync Across Devices'}</span>
+          </span>
+
+          {driveConnected ? (
+            <button
+              type="button"
+              onClick={() => void runDriveSync(true)}
+              disabled={isSyncing}
+              title="Sync now"
+              className="btn-drive-sync"
+            >
+              <RefreshCw size={12} aria-hidden="true" />
+              <span>Sync</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void runDriveSync(true)}
+              disabled={isSyncing}
+              className="btn-drive-connect"
+            >
+              Connect
+            </button>
+          )}
         </div>
 
-        <LundeHelper
-          mood={streakInfo.completedToday ? 'happy' : 'idle'}
-          message={lundeGreeting}
-          compact
-        />
+        {driveStatus ? <div className="drive-status">{driveStatus}</div> : null}
 
-        {/* Streak + Mistakes */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div
-              style={{
-                padding: '12px 12px',
-                borderRadius: 'var(--radius-md)',
-                background: streakInfo.isFrozen
-                  ? 'var(--fjord-soft)'
-                  : streakInfo.graceNeeded === 2
-                    ? 'var(--amber-soft)'
-                    : streakInfo.completedToday
-                      ? 'var(--pine-soft)'
-                      : 'var(--bg-soft)',
-                border: `1px solid ${
+        {driveConnected ? (
+          <button
+            type="button"
+            onClick={() => {
+              setDriveConnectedFlag(false);
+              setDriveConnected(false);
+              setDriveStatus('Disconnected from Drive');
+            }}
+            className="btn-drive-disconnect"
+          >
+            Disconnect
+          </button>
+        ) : null}
+
+        {showDriveSetup ? (
+          <div className="drive-setup-form">
+            <input
+              type="text"
+              value={clientIdDraft}
+              onChange={(e) => setClientIdDraft(e.target.value)}
+              placeholder="Paste Google OAuth Client ID…"
+              className="drive-setup-input"
+            />
+            <div className="drive-setup-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  saveClientId(clientIdDraft);
+                  setDriveClientId(clientIdDraft.trim());
+                  setShowDriveSetup(false);
+                  if (clientIdDraft.trim()) {
+                    void runDriveSync(true);
+                  }
+                }}
+                className="btn-drive-connect"
+                style={{ flex: 1 }}
+              >
+                Save &amp; Connect
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDriveSetup(false)}
+                className="btn-drive-sync"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="utility-btn-row">
+        <button
+          type="button"
+          onClick={openSettingsModal}
+          title="Tutor API key & settings"
+          className="utility-chip-btn"
+        >
+          <Settings size={15} aria-hidden="true" />
+          <span>Settings</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleExport}
+          title="Download a .json backup file to your Downloads folder"
+          className="utility-chip-btn"
+        >
+          <Download size={15} aria-hidden="true" />
+          <span>Backup</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          title="Restore progress from a saved .json file"
+          className="utility-chip-btn"
+        >
+          <Upload size={15} aria-hidden="true" />
+          <span>Restore</span>
+        </button>
+      </div>
+
+      {backupNotice ? <div className="backup-notice">{backupNotice}</div> : null}
+    </div>
+  );
+
+  const courseBrowserEl = (
+    <CourseBrowserViews
+      course={COURSE}
+      location={location}
+      browseView={browseView}
+      browsingLevel={browsingLevel}
+      browsingStage={browsingStage}
+      activeTopic={resolvedLocation.topic}
+      progress={progress}
+      onBrowseLevels={handleBrowseLevels}
+      onBrowseLevel={handleBrowseLevel}
+      onBrowseStage={handleBrowseStage}
+      onSelectTopic={handleSelectTopic}
+      onStartLesson={startLesson}
+      onStartTopicReview={startTopicReview}
+      onToggleMastered={toggleMastered}
+    />
+  );
+
+  return (
+    <div className={isCompact ? 'app-shell app-shell--compact' : 'app-shell'}>
+      {/* Hidden file input shared by desktop sidebar and mobile sheet */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json"
+        onChange={handleImportFile}
+        style={{ display: 'none' }}
+      />
+
+      {!isCompact ? (
+        /* Desktop & Tablet Persistent Course Navigator Rail */
+        <aside className="sidebar" aria-label="Lunde navigation and progress">
+          <div className="brand-block">
+            <div className="brand-kicker">
+              {COURSE.norskLanguage} · {resolvedLocation.level.label}
+            </div>
+            <h1 className="brand-title">Lunde</h1>
+          </div>
+
+          <LundeHelper
+            mood={streakInfo.completedToday ? 'happy' : 'idle'}
+            message={lundeGreeting}
+            compact
+          />
+
+          {/* Global Status: Streak, Mistakes, Score, Freeze */}
+          <div className="global-metrics">
+            <div className="metrics-pair">
+              <div
+                className={`metric-tile${
                   streakInfo.isFrozen
-                    ? 'var(--fjord)'
+                    ? ' is-frozen'
                     : streakInfo.graceNeeded === 2
-                      ? 'var(--amber)'
-                      : 'var(--border-soft)'
-                }`,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
-                {streakInfo.isFrozen ? (
-                  <Snowflake size={18} color="var(--fjord)" />
-                ) : (
-                  <Flame
-                    size={18}
-                    color={streakInfo.count > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
-                  />
-                )}
-                <span>{streakInfo.count}d</span>
+                      ? ' is-grace'
+                      : streakInfo.completedToday
+                        ? ' is-done'
+                        : ''
+                }`}
+              >
+                <div className="metric-value-row">
+                  {streakInfo.isFrozen ? (
+                    <Snowflake size={18} color="var(--fjord)" aria-hidden="true" />
+                  ) : (
+                    <Flame
+                      size={18}
+                      color={streakInfo.count > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="tabular-nums">{streakInfo.count}d</span>
+                </div>
+                <div className="metric-label">
+                  {streakInfo.isFrozen
+                    ? 'Streak frozen'
+                    : streakInfo.graceNeeded === 2
+                      ? `Grace: ${streakInfo.graceDoneToday}/2`
+                      : streakInfo.completedToday
+                        ? 'Done today'
+                        : 'Daily streak'}
+                </div>
               </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
-                {streakInfo.isFrozen
-                  ? 'Streak frozen'
-                  : streakInfo.graceNeeded === 2
-                    ? `Grace: ${streakInfo.graceDoneToday}/2`
-                    : streakInfo.completedToday
-                      ? 'Done today'
-                      : 'Daily streak'}
+
+              <button
+                type="button"
+                onClick={startMistakesLesson}
+                disabled={mistakeCount === 0}
+                className={`metric-tile metric-tile--btn${mistakeCount > 0 ? ' has-mistakes' : ''}`}
+              >
+                <div className="metric-value-row">
+                  <AlertCircle
+                    size={18}
+                    color={mistakeCount > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
+                    aria-hidden="true"
+                  />
+                  <span className="tabular-nums">{mistakeCount}</span>
+                </div>
+                <div className="metric-label">
+                  {mistakeCount > 0 ? 'Fix mistakes' : 'No mistakes'}
+                </div>
+              </button>
+            </div>
+
+            <div className="score-bar">
+              <div className="score-bar-label">
+                <Star size={16} color="var(--amber)" aria-hidden="true" />
+                <span>Score</span>
+              </div>
+              <div className="score-bar-value tabular-nums">
+                {(progress.totalScore ?? 0).toLocaleString('en-GB')}
               </div>
             </div>
 
+            {streakFreezeActionEl}
+          </div>
+
+          {/* Persistent Hierarchical Course Navigator */}
+          <CourseNavigator
+            course={COURSE}
+            location={location}
+            progress={progress}
+            onSelectTopic={handleSelectTopic}
+            onBrowseLevel={handleBrowseLevel}
+            onBrowseStage={handleBrowseStage}
+          />
+
+          <div className="sidebar-footer">{syncAndBackupPanelEl}</div>
+        </aside>
+      ) : (
+        /* Phone Compact Top App Bar + Global Status Strip (Zero Sidebar Clutter) */
+        <header className="phone-header">
+          <div className="phone-header-top">
             <button
+              type="button"
+              className="phone-brand-btn"
+              onClick={handleBrowseLevels}
+              title="Browse all course levels"
+            >
+              <span className="phone-brand-avatar">
+                <img
+                  src="./lunde-puffin.png"
+                  alt=""
+                  aria-hidden="true"
+                  width={34}
+                  height={34}
+                />
+              </span>
+              <span className="phone-brand-text">
+                <span className="phone-brand-name">Lunde</span>
+                <span className="phone-brand-sub">{COURSE.norskLanguage}</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="phone-utilities-btn"
+              onClick={() => setShowUtilitiesSheet(true)}
+              aria-label="Sync, streak freeze, backup and settings"
+            >
+              <SlidersHorizontal size={17} aria-hidden="true" />
+              <span>Sync &amp; Menu</span>
+            </button>
+          </div>
+
+          <div className="phone-metrics-strip" role="region" aria-label="Progress summary">
+            <div
+              className={`phone-pill${
+                streakInfo.isFrozen
+                  ? ' is-frozen'
+                  : streakInfo.graceNeeded === 2
+                    ? ' is-grace'
+                    : streakInfo.completedToday
+                      ? ' is-done'
+                      : ''
+              }`}
+            >
+              {streakInfo.isFrozen ? (
+                <Snowflake size={15} color="var(--fjord)" aria-hidden="true" />
+              ) : (
+                <Flame
+                  size={15}
+                  color={streakInfo.count > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="tabular-nums">{streakInfo.count}d</span>
+            </div>
+
+            <div className="phone-pill" aria-label={`Score ${(progress.totalScore ?? 0).toLocaleString('en-GB')}`}>
+              <Star size={15} color="var(--amber)" aria-hidden="true" />
+              <span className="tabular-nums">
+                {(progress.totalScore ?? 0).toLocaleString('en-GB')}
+              </span>
+            </div>
+
+            <button
+              type="button"
               onClick={startMistakesLesson}
               disabled={mistakeCount === 0}
-              style={{
-                textAlign: 'left',
-                padding: '12px 12px',
-                borderRadius: 'var(--radius-md)',
-                background: mistakeCount > 0 ? 'var(--terracotta-soft)' : 'var(--bg-soft)',
-                border: `1px solid ${
-                  mistakeCount > 0 ? 'var(--terracotta)' : 'var(--border-soft)'
-                }`,
-              }}
+              className={`phone-pill phone-pill--mistakes${mistakeCount > 0 ? ' has-mistakes' : ''}`}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
-                <AlertCircle
-                  size={18}
-                  color={mistakeCount > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
-                />
-                <span>{mistakeCount}</span>
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
-                {mistakeCount > 0 ? 'Fix mistakes' : 'No mistakes'}
-              </div>
-            </button>
-          </div>
-
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--bg-soft)',
-              border: '1px solid var(--border-soft)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
-              <Star size={16} color="var(--amber)" />
-              <span>Score</span>
-            </div>
-            <div
-              style={{
-                fontWeight: 800,
-                fontSize: '1.08rem',
-                fontVariantNumeric: 'tabular-nums',
-                color: 'var(--fjord)',
-                letterSpacing: '0.01em',
-              }}
-            >
-              {(progress.totalScore ?? 0).toLocaleString('en-GB')}
-            </div>
-          </div>
-
-          {streakInfo.isFrozen ? (
-            <button
-              onClick={handleResumeStreak}
-              style={{
-                padding: '8px 10px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--fjord)',
-                color: '#FFFFFF',
-                fontWeight: 800,
-                fontSize: '0.84rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-              }}
-            >
-              <Play size={14} fill="currentColor" /> Resume Streak
-            </button>
-          ) : streakInfo.count > 0 ? (
-            <button
-              onClick={() => setShowFreezeModal(true)}
-              style={{
-                padding: '7px 10px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--bg-soft)',
-                color: 'var(--ink-secondary)',
-                fontWeight: 700,
-                fontSize: '0.82rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-              }}
-            >
-              <Snowflake size={14} color="var(--fjord)" /> Freeze Streak
-            </button>
-          ) : null}
-        </div>
-
-        {/* Topics List */}
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div
-            style={{
-              fontSize: '0.8rem',
-              fontWeight: 800,
-              textTransform: 'uppercase',
-              letterSpacing: '0.07em',
-              color: 'var(--ink-muted)',
-              padding: '4px 6px',
-            }}
-          >
-            Topics
-          </div>
-          {TOPICS.map((topic) => {
-            const active = topic.id === activeTopic.id;
-            return (
-              <button
-                key={topic.id}
-                onClick={() => setSelectedTopicId(topic.id)}
-                style={{
-                  textAlign: 'left',
-                  padding: '10px 12px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: active ? 'var(--fjord-soft)' : 'transparent',
-                  border: `1.5px solid ${active ? 'var(--fjord)' : 'transparent'}`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                }}
-              >
-                <span
-                  style={{
-                    width: 26,
-                    height: 26,
-                    borderRadius: 8,
-                    background: topic.accentColor,
-                    color: '#FFFFFF',
-                    fontWeight: 800,
-                    fontSize: '0.85rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  {topic.number}
-                </span>
-                <div style={{ minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontWeight: 800,
-                      fontSize: '0.96rem',
-                      color: active ? 'var(--fjord)' : 'var(--ink-primary)',
-                    }}
-                  >
-                    {topic.norskTitle}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '0.8rem',
-                      color: 'var(--ink-secondary)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {topic.title}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Google Drive Sync + Local Backup */}
-        <div
-          style={{
-            marginTop: 'auto',
-            paddingTop: 12,
-            borderTop: '1px solid var(--border-soft)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
-        >
-          <div
-            style={{
-              padding: '10px 11px',
-              borderRadius: 'var(--radius-sm)',
-              background: driveConnected ? 'var(--pine-soft)' : 'var(--fjord-soft)',
-              border: `1px solid ${driveConnected ? 'var(--pine)' : 'var(--border-soft)'}`,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontWeight: 800,
-                  fontSize: '0.86rem',
-                  color: driveConnected ? 'var(--pine)' : 'var(--fjord)',
-                }}
-              >
-                {driveConnected ? <Cloud size={15} /> : <CloudOff size={15} />}
-                {driveConnected ? 'Google Drive Sync' : 'Sync Across Devices'}
+              <AlertCircle
+                size={15}
+                color={mistakeCount > 0 ? 'var(--terracotta)' : 'var(--ink-muted)'}
+                aria-hidden="true"
+              />
+              <span className="tabular-nums">
+                {mistakeCount > 0 ? `Mistakes (${mistakeCount})` : 'No mistakes'}
               </span>
-
-              {driveConnected ? (
-                <button
-                  onClick={() => void runDriveSync(true)}
-                  disabled={isSyncing}
-                  title="Sync now"
-                  style={{
-                    padding: '4px 8px',
-                    borderRadius: 8,
-                    background: 'var(--bg-card)',
-                    fontWeight: 700,
-                    fontSize: '0.78rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                  }}
-                >
-                  <RefreshCw size={12} /> Sync
-                </button>
-              ) : (
-                <button
-                  onClick={() => void runDriveSync(true)}
-                  disabled={isSyncing}
-                  style={{
-                    padding: '4px 9px',
-                    borderRadius: 8,
-                    background: 'var(--fjord)',
-                    color: '#FFFFFF',
-                    fontWeight: 700,
-                    fontSize: '0.78rem',
-                  }}
-                >
-                  Connect
-                </button>
-              )}
-            </div>
-
-            {driveStatus ? (
-              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
-                {driveStatus}
-              </div>
-            ) : null}
-
-            {driveConnected ? (
-              <button
-                onClick={() => {
-                  setDriveConnectedFlag(false);
-                  setDriveConnected(false);
-                  setDriveStatus('Disconnected from Drive');
-                }}
-                style={{
-                  alignSelf: 'flex-start',
-                  fontSize: '0.75rem',
-                  color: 'var(--ink-muted)',
-                  textDecoration: 'underline',
-                  padding: 0,
-                }}
-              >
-                Disconnect
-              </button>
-            ) : null}
-
-            {showDriveSetup ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
-                <input
-                  type="text"
-                  value={clientIdDraft}
-                  onChange={(e) => setClientIdDraft(e.target.value)}
-                  placeholder="Paste Google OAuth Client ID…"
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    borderRadius: 8,
-                    border: '1px solid var(--border-strong)',
-                    fontSize: '0.8rem',
-                    background: 'var(--bg-card)',
-                  }}
-                />
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    onClick={() => {
-                      saveClientId(clientIdDraft);
-                      setDriveClientId(clientIdDraft.trim());
-                      setShowDriveSetup(false);
-                      if (clientIdDraft.trim()) {
-                        void runDriveSync(true);
-                      }
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: '5px 8px',
-                      borderRadius: 8,
-                      background: 'var(--fjord)',
-                      color: '#FFFFFF',
-                      fontWeight: 700,
-                      fontSize: '0.78rem',
-                    }}
-                  >
-                    Save & Connect
-                  </button>
-                  <button
-                    onClick={() => setShowDriveSetup(false)}
-                    style={{
-                      padding: '5px 8px',
-                      borderRadius: 8,
-                      background: 'var(--bg-card)',
-                      fontSize: '0.78rem',
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : null}
+            </button>
           </div>
+        </header>
+      )}
 
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              onClick={openSettingsModal}
-              title="Tutor API key & settings"
-              style={{
-                flex: 1,
-                padding: '9px 10px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--bg-soft)',
-                fontWeight: 700,
-                fontSize: '0.84rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 5,
-              }}
-            >
-              <Settings size={15} /> Settings
-            </button>
-            <button
-              onClick={handleExport}
-              title="Download a .json backup file to your Downloads folder"
-              style={{
-                flex: 1,
-                padding: '9px 10px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--bg-soft)',
-                fontWeight: 700,
-                fontSize: '0.84rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 5,
-              }}
-            >
-              <Download size={15} /> Backup
-            </button>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              title="Restore progress from a saved .json file"
-              style={{
-                flex: 1,
-                padding: '9px 10px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--bg-soft)',
-                fontWeight: 700,
-                fontSize: '0.84rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 5,
-              }}
-            >
-              <Upload size={15} /> Restore
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json"
-              onChange={handleImportFile}
-              style={{ display: 'none' }}
-            />
-          </div>
-          {backupNotice ? (
-            <div style={{ fontSize: '0.82rem', color: 'var(--pine)', fontWeight: 700 }}>
-              {backupNotice}
-            </div>
-          ) : null}
-        </div>
-      </aside>
+      {/* Main Content Area (Desktop/Tablet Right Pane OR Phone Primary Browser Screen) */}
+      <main ref={mainPaneRef} className="main-pane">
+        {courseBrowserEl}
+      </main>
 
-      {/* Main Content Area */}
-      <main className="main-pane">
-        {/* Topic Header + Topic Review */}
+      {/* Phone Utilities Sheet (Lunde Status, Streak Freeze, Drive Sync, Settings, Backup) */}
+      {isCompact && showUtilitiesSheet ? (
         <div
-          style={{
-            background: `linear-gradient(135deg, #FFFFFF 0%, ${activeTopic.accentColor}16 100%)`,
-            border: '1px solid var(--border-soft)',
-            borderRadius: 'var(--radius-lg)',
-            padding: '24px 26px',
-            boxShadow: 'var(--shadow-card)',
-            marginBottom: 22,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 20,
-            flexWrap: 'wrap',
+          className="modal-backdrop modal-backdrop--sheet"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowUtilitiesSheet(false);
           }}
         >
-          <div style={{ maxWidth: 520 }}>
-            <div
-              style={{
-                fontSize: '0.85rem',
-                fontWeight: 800,
-                color: activeTopic.accentColor,
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-              }}
-            >
-              Topic {activeTopic.number} · {activeTopic.title}
+          <div
+            className="utilities-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="utilities-sheet-title"
+          >
+            <div className="utilities-sheet-head">
+              <h3 id="utilities-sheet-title" className="modal-title">
+                Lunde Menu &amp; Sync
+              </h3>
+              <button
+                type="button"
+                className="modal-icon-btn"
+                onClick={() => setShowUtilitiesSheet(false)}
+                aria-label="Close menu"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
             </div>
-            <h2 style={{ margin: '4px 0 6px', fontSize: '2rem' }}>{activeTopic.norskTitle}</h2>
-            <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: '1rem' }}>
-              {activeTopic.description}
-            </p>
-          </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
-            <NordicDecor accentColor={activeTopic.accentColor} />
-            <button
-              onClick={() => startTopicReview(activeTopic.id)}
-              style={{
-                padding: '14px 22px',
-                borderRadius: 'var(--radius-md)',
-                background: activeTopic.accentColor,
-                color: '#FFFFFF',
-                fontWeight: 800,
-                fontSize: '1rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 10,
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <Shuffle size={18} /> Review Topic (10)
-            </button>
+            <LundeHelper
+              mood={streakInfo.completedToday ? 'happy' : 'idle'}
+              message={lundeGreeting}
+              compact
+            />
+
+            {streakFreezeActionEl}
+            {syncAndBackupPanelEl}
           </div>
         </div>
-
-        {/* 8 Lessons Grid */}
-        <div className="lessons-grid">
-          {activeTopic.lessons.map((lesson) => {
-            const lp = progress.lessons[lesson.id];
-            const staleness = getLessonStaleness(lp);
-            const isMastered = lp?.mastered ?? false;
-
-            let badgeBg = 'var(--bg-soft)';
-            let badgeColor = 'var(--ink-secondary)';
-            if (staleness.status === 'mastered') {
-              badgeBg = 'var(--pine-soft)';
-              badgeColor = 'var(--pine)';
-            } else if (staleness.status === 'due') {
-              badgeBg = 'var(--amber-soft)';
-              badgeColor = 'var(--amber)';
-            } else if (staleness.status === 'stale') {
-              badgeBg = 'var(--terracotta-soft)';
-              badgeColor = 'var(--terracotta)';
-            } else if (staleness.status === 'fresh') {
-              badgeBg = 'var(--fjord-soft)';
-              badgeColor = 'var(--fjord)';
-            }
-
-            return (
-              <div key={lesson.id} className="lesson-card">
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                  }}
-                >
-                  <div>
-                    <div
-                      style={{
-                        fontSize: '0.82rem',
-                        fontWeight: 800,
-                        color: 'var(--ink-muted)',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                      }}
-                    >
-                      Lesson {lesson.number} · Pool of {lesson.questions.length}
-                    </div>
-                    <h3 style={{ margin: '2px 0 4px', fontSize: '1.25rem' }}>{lesson.title}</h3>
-                    <div style={{ fontSize: '0.93rem', color: 'var(--ink-secondary)' }}>
-                      {lesson.subtitle}
-                    </div>
-                  </div>
-
-                  {/* Last score */}
-                  <div
-                    style={{
-                      padding: '6px 12px',
-                      borderRadius: 'var(--radius-sm)',
-                      background: 'var(--bg-soft)',
-                      fontWeight: 800,
-                      fontSize: '0.98rem',
-                      color: 'var(--ink-primary)',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {lp?.lastScore !== null && lp?.lastScore !== undefined
-                      ? `${lp.lastScore} / ${lp.lastTotal}`
-                      : '— / 10'}
-                  </div>
-                </div>
-
-                {/* Staleness + Mastered + Practise */}
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    flexWrap: 'wrap',
-                    marginTop: 'auto',
-                  }}
-                >
-                  <span
-                    style={{
-                      padding: '5px 11px',
-                      borderRadius: 999,
-                      background: badgeBg,
-                      color: badgeColor,
-                      fontSize: '0.84rem',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {staleness.label}
-                  </span>
-
-                  <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-                    <button
-                      onClick={() => toggleMastered(lesson.id)}
-                      title="Mark as nailed so the app stops nudging you to repeat it"
-                      style={{
-                        padding: '9px 12px',
-                        borderRadius: 'var(--radius-sm)',
-                        background: isMastered ? 'var(--pine-soft)' : 'var(--bg-soft)',
-                        border: `1px solid ${isMastered ? 'var(--pine)' : 'transparent'}`,
-                        color: isMastered ? 'var(--pine)' : 'var(--ink-secondary)',
-                        fontWeight: 700,
-                        fontSize: '0.88rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      {isMastered ? <Check size={16} /> : <Award size={16} />}
-                      {isMastered ? 'Nailed it' : 'Nail it'}
-                    </button>
-
-                    <button
-                      onClick={() => startLesson(activeTopic.id, lesson.id)}
-                      style={{
-                        padding: '9px 18px',
-                        borderRadius: 'var(--radius-sm)',
-                        background: 'var(--fjord)',
-                        color: '#FFFFFF',
-                        fontWeight: 800,
-                        fontSize: '0.94rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <Play size={15} fill="currentColor" /> Practise
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </main>
+      ) : null}
 
       {/* Freeze Streak Modal */}
       {showFreezeModal ? (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(23, 43, 56, 0.35)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 20,
-            zIndex: 50,
-          }}
-        >
-          <div
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-soft)',
-              borderRadius: 'var(--radius-lg)',
-              padding: '26px 26px 22px',
-              maxWidth: 460,
-              width: '100%',
-              boxShadow: 'var(--shadow-lift)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 16,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Snowflake size={22} color="var(--fjord)" />
-              <h3 style={{ margin: 0, fontSize: '1.35rem' }}>Freeze your streak</h3>
+        <div className="modal-backdrop" role="presentation">
+          <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="freeze-title">
+            <div className="modal-header">
+              <Snowflake size={22} color="var(--fjord)" aria-hidden="true" />
+              <h3 id="freeze-title" className="modal-title">
+                Freeze your streak
+              </h3>
             </div>
 
-            <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: '0.98rem' }}>
+            <p className="modal-copy">
               Oh, let me know what’s getting in the way—I’ll pause your {streakInfo.count}-day streak
               until you click <strong>Resume Streak</strong>.
             </p>
@@ -1223,41 +1009,25 @@ export function App() {
                 }
               }}
               placeholder="e.g. Under the weather today, family stuff…"
-              style={{
-                width: '100%',
-                padding: '12px 14px',
-                borderRadius: 'var(--radius-sm)',
-                border: '1.5px solid var(--border-strong)',
-                fontSize: '1rem',
-                background: 'var(--bg-paper)',
-              }}
+              className="modal-input"
             />
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <div className="modal-actions">
               <button
+                type="button"
                 onClick={() => {
                   setShowFreezeModal(false);
                   setFreezeReason('');
                 }}
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--bg-soft)',
-                  fontWeight: 700,
-                }}
+                className="btn-tonal"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 disabled={freezeReason.trim().length < 8}
                 onClick={handleFreezeConfirm}
-                style={{
-                  padding: '10px 18px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--fjord)',
-                  color: '#FFFFFF',
-                  fontWeight: 800,
-                }}
+                className="btn-primary"
               >
                 Freeze Streak
               </button>
