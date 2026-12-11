@@ -354,13 +354,31 @@ export function getLessonStaleness(progress?: LessonProgress): {
   };
 }
 
+function getTranslationPairKey(q: Question): string | null {
+  if (q.type !== 'no-to-en' && q.type !== 'en-to-no') return null;
+  return q.audioText.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 export function selectLessonQuestions(lesson: Lesson, count = 10): Question[] {
-  return shuffleArray(lesson.questions).slice(0, count);
+  const shuffled = shuffleArray(lesson.questions);
+  const picked: Question[] = [];
+  const seenPairs = new Set<string>();
+
+  for (const q of shuffled) {
+    if (picked.length >= count) break;
+    const pairKey = getTranslationPairKey(q);
+    if (pairKey && seenPairs.has(pairKey)) continue;
+    if (pairKey) seenPairs.add(pairKey);
+    picked.push(q);
+  }
+
+  return picked;
 }
 
 /**
  * Selects 10 questions across a topic, prioritizing questions the user
- * currently has in Mistakes or has missed most often historically.
+ * currently has in Mistakes or has missed most often historically,
+ * without including both translation directions of the same sentence.
  */
 export function selectTopicReviewQuestions(
   topic: Topic,
@@ -378,7 +396,18 @@ export function selectTopicReviewQuestions(
   });
 
   scored.sort((a, b) => b.priority - a.priority);
-  return shuffleArray(scored.slice(0, count).map((item) => item.q));
+
+  const picked: Question[] = [];
+  const seenPairs = new Set<string>();
+  for (const item of scored) {
+    if (picked.length >= count) break;
+    const pairKey = getTranslationPairKey(item.q);
+    if (pairKey && seenPairs.has(pairKey)) continue;
+    if (pairKey) seenPairs.add(pairKey);
+    picked.push(item.q);
+  }
+
+  return shuffleArray(picked);
 }
 
 export function exportProgressJson(state: ProgressState): string {
