@@ -35,7 +35,6 @@ import {
 } from './store/progressStore';
 import { loadSettings, saveSettings } from './store/settingsStore';
 import { AppSettings, ProgressState, Question, SessionMode } from './types';
-import { shuffleArray } from './utils/answerCheck';
 import {
   getSavedClientId,
   isDriveConnectedFlag,
