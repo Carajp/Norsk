@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Cloud,
@@ -19,6 +19,12 @@ import {
 import { BrowseView, CourseBrowserViews } from './components/CourseBrowserViews';
 import { CourseNavigator } from './components/CourseNavigator';
 import { LundeHelper } from './components/LundeHelper';
+import {
+  LundeMoment,
+  LundeMomentOverlay,
+  pickMilestoneCelebration,
+  pickOpeningGreeting,
+} from './components/LundeMomentOverlay';
 import { PracticeSession } from './components/PracticeSession';
 import {
   ALL_QUESTIONS_BY_ID,
@@ -58,6 +64,8 @@ import {
   syncSettingsWithGoogleDrive,
   syncWithGoogleDrive,
 } from './utils/googleDriveSync';
+
+const OPENING_GREETING_SESSION_KEY = 'lunde_opening_greeting_shown_v1';
 
 function useCompactViewport(maxWidthPx = 860): boolean {
   const [isCompact, setIsCompact] = useState<boolean>(() =>
@@ -105,13 +113,41 @@ export function App() {
   const [showUtilitiesSheet, setShowUtilitiesSheet] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
+  const [activeMoment, setActiveMoment] = useState<LundeMoment | null>(() => {
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        !window.sessionStorage.getItem(OPENING_GREETING_SESSION_KEY)
+      ) {
+        return pickOpeningGreeting();
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return null;
+  });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mainPaneRef = useRef<HTMLElement>(null);
+  const sessionStartScoreRef = useRef<number>(progress.totalScore ?? 0);
   const latestProgressRef = useRef<ProgressState>(progress);
   latestProgressRef.current = progress;
   const latestSettingsRef = useRef<AppSettings>(settings);
   latestSettingsRef.current = settings;
+
+  const dismissMoment = useCallback(() => {
+    setActiveMoment(null);
+  }, []);
+
+  useEffect(() => {
+    if (activeMoment?.kind === 'greeting') {
+      try {
+        window.sessionStorage.setItem(OPENING_GREETING_SESSION_KEY, '1');
+      } catch {
+        // Ignore storage access errors
+      }
+    }
+  }, [activeMoment]);
 
   useEffect(() => {
     saveProgress(progress);
@@ -177,6 +213,14 @@ export function App() {
 
   // Auto-check Google Drive when opening the app if already connected
   useEffect(() => {
+    const startScore = sessionStartScoreRef.current;
+    const endScore = latestProgressRef.current.totalScore ?? 0;
+    const startBucket = Math.floor(startScore / 1000);
+    const endBucket = Math.floor(endScore / 1000);
+    if (endBucket > startBucket) {
+      setActiveMoment(pickMilestoneCelebration(endBucket * 1000));
+    }
+
     if (driveConnected && driveClientId.trim()) {
       void runDriveSync(false);
     }
@@ -248,6 +292,7 @@ export function App() {
   const startLesson = (topicId: string, lessonId: string) => {
     const lesson = findLesson(topicId, lessonId);
     if (!lesson) return;
+    sessionStartScoreRef.current = latestProgressRef.current.totalScore ?? 0;
     const picked = selectLessonQuestions(lesson, 10);
     setActiveSession({
       mode: {
@@ -263,6 +308,7 @@ export function App() {
   const startTopicReview = (topicId: string) => {
     const topic = findTopic(topicId);
     if (!topic) return;
+    sessionStartScoreRef.current = latestProgressRef.current.totalScore ?? 0;
     const picked = selectTopicReviewQuestions(topic, progress, 10);
     setActiveSession({
       mode: {
@@ -278,6 +324,7 @@ export function App() {
     const mistakeQuestions = progress.mistakeIds
       .map((id) => ALL_QUESTIONS_BY_ID[id])
       .filter(Boolean);
+    sessionStartScoreRef.current = latestProgressRef.current.totalScore ?? 0;
     // Present the oldest 10 mistakes first
     const picked = mistakeQuestions.slice(0, 10);
     setActiveSession({
@@ -369,6 +416,14 @@ export function App() {
       return next;
     });
 
+    const startScore = sessionStartScoreRef.current;
+    const endScore = latestProgressRef.current.totalScore ?? 0;
+    const startBucket = Math.floor(startScore / 1000);
+    const endBucket = Math.floor(endScore / 1000);
+    if (endBucket > startBucket) {
+      setActiveMoment(pickMilestoneCelebration(endBucket * 1000));
+    }
+
     if (driveConnected && driveClientId.trim()) {
       setTimeout(() => {
         void runDriveSync(false, updatedState ?? undefined);
@@ -397,6 +452,14 @@ export function App() {
       updatedState = next;
       return next;
     });
+
+    const startScore = sessionStartScoreRef.current;
+    const endScore = latestProgressRef.current.totalScore ?? 0;
+    const startBucket = Math.floor(startScore / 1000);
+    const endBucket = Math.floor(endScore / 1000);
+    if (endBucket > startBucket) {
+      setActiveMoment(pickMilestoneCelebration(endBucket * 1000));
+    }
 
     if (driveConnected && driveClientId.trim()) {
       setTimeout(() => {
@@ -453,6 +516,14 @@ export function App() {
     };
     setSettings(nextSettings);
     setShowSettingsModal(false);
+    const startScore = sessionStartScoreRef.current;
+    const endScore = latestProgressRef.current.totalScore ?? 0;
+    const startBucket = Math.floor(startScore / 1000);
+    const endBucket = Math.floor(endScore / 1000);
+    if (endBucket > startBucket) {
+      setActiveMoment(pickMilestoneCelebration(endBucket * 1000));
+    }
+
     if (driveConnected && driveClientId.trim()) {
       setTimeout(() => {
         void runDriveSync(false, undefined, nextSettings);
@@ -537,6 +608,7 @@ export function App() {
           onExit={() => setActiveSession(null)}
         />
         {settingsModalEl}
+        <LundeMomentOverlay moment={activeMoment} onDismiss={dismissMoment} />
       </>
     );
   }
@@ -551,6 +623,14 @@ export function App() {
     });
     setFreezeReason('');
     setShowFreezeModal(false);
+    const startScore = sessionStartScoreRef.current;
+    const endScore = latestProgressRef.current.totalScore ?? 0;
+    const startBucket = Math.floor(startScore / 1000);
+    const endBucket = Math.floor(endScore / 1000);
+    if (endBucket > startBucket) {
+      setActiveMoment(pickMilestoneCelebration(endBucket * 1000));
+    }
+
     if (driveConnected && driveClientId.trim()) {
       setTimeout(() => {
         void runDriveSync(false, updatedState ?? undefined);
@@ -565,6 +645,14 @@ export function App() {
       updatedState = next;
       return next;
     });
+    const startScore = sessionStartScoreRef.current;
+    const endScore = latestProgressRef.current.totalScore ?? 0;
+    const startBucket = Math.floor(startScore / 1000);
+    const endBucket = Math.floor(endScore / 1000);
+    if (endBucket > startBucket) {
+      setActiveMoment(pickMilestoneCelebration(endBucket * 1000));
+    }
+
     if (driveConnected && driveClientId.trim()) {
       setTimeout(() => {
         void runDriveSync(false, updatedState ?? undefined);
@@ -1037,6 +1125,7 @@ export function App() {
       ) : null}
 
       {settingsModalEl}
+      <LundeMomentOverlay moment={activeMoment} onDismiss={dismissMoment} />
     </div>
   );
 }

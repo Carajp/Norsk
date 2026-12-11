@@ -5,7 +5,6 @@ import {
   Eye,
   Keyboard,
   LayoutGrid,
-  MessageCircleQuestion,
   RotateCcw,
   Turtle,
   Volume2,
@@ -571,19 +570,17 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
             <button
               type="button"
               onClick={() => setShowTutor(true)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '8px 14px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--heather-soft)',
-                color: 'var(--heather)',
-                fontWeight: 800,
-                fontSize: '0.92rem',
-              }}
+              className="tutor-puffin-btn"
             >
-              <MessageCircleQuestion size={18} /> Talk to Tutor
+              <img
+                src="./puffins/puffin-hint.png"
+                alt=""
+                aria-hidden="true"
+                width={26}
+                height={36}
+                className="tutor-puffin-icon"
+              />
+              <span>Talk to Tutor</span>
             </button>
             {speechAvailable ? (
               <>

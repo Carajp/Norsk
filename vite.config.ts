@@ -14,6 +14,12 @@ export default defineConfig({
         'lunde-puffin-left.png',
         'pwa-192x192.png',
         'pwa-512x512.png',
+        'puffins/puffin-hello.png',
+        'puffins/puffin-learn.png',
+        'puffins/puffin-hint.png',
+        'puffins/puffin-welldone.png',
+        'puffins/puffin-milestone-rock.png',
+        'puffins/puffin-break.png',
       ],
       manifest: {
         name: 'Lunde — Norsk Bokmål',
