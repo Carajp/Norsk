@@ -220,7 +220,6 @@ export function App() {
       return {
         ...prev,
         updatedAt: new Date().toISOString(),
-        totalScore: (prev.totalScore ?? 0) + 1,
         mistakeIds: Array.from(mistakeSet),
         questionMissCounts: nextMissCounts,
       };
