@@ -1,4 +1,15 @@
-export type QuestionType = 'no-to-en' | 'en-to-no' | 'vocab-match';
+export type QuestionType =
+  | 'no-to-en'
+  | 'en-to-no'
+  | 'vocab-match'
+  | 'story-qa'
+  | 'pronunciation';
+
+export interface StoryPassage {
+  title: string;
+  englishSubtitle: string;
+  paragraphs: string[];
+}
 
 export interface Question {
   id: string;
@@ -12,6 +23,13 @@ export interface Question {
   wordBank?: string[];
   /** 4 options for vocab-match */
   choices?: string[];
+  /**
+   * Loose comprehension keyword groups for story-qa:
+   * Outer array = alternative valid answer patterns (OR).
+   * Middle array = required concept slots in that pattern (AND).
+   * Inner array = synonymous words/phrases for that concept (OR).
+   */
+  acceptableKeywordGroups?: string[][][];
   /** Optional short tag (e.g. "idiom", "verb", "everyday") */
   tag?: string;
 }
@@ -22,6 +40,10 @@ export interface Lesson {
   number: number;
   title: string;
   subtitle: string;
+  /** Number of questions drawn per session (defaults to 10) */
+  questionCount?: number;
+  /** Optional reading passage presented before questions (Story Time) */
+  story?: StoryPassage;
   questions: Question[];
 }
 

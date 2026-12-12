@@ -92,6 +92,17 @@ const ENGLISH_SYNONYMS: Array<[RegExp, string]> = [
   [/\bchildren\b/g, 'kids'],
   [/\bstore\b/g, 'shop'],
   [/\blarge\b/g, 'big'],
+  [/\bcookies\b/g, 'biscuits'],
+  [/\bcookie\b/g, 'biscuit'],
+  [/\bliving room\b/g, 'sitting room'],
+  [/\blounge\b/g, 'sitting room'],
+  [/\bsidewalk\b/g, 'pavement'],
+  [/\bline\b/g, 'queue'],
+  [/\bpackage\b/g, 'parcel'],
+  [/\bmailbox\b/g, 'postbox'],
+  [/\bletterbox\b/g, 'postbox'],
+  [/\bcellphone\b/g, 'mobile'],
+  [/\bcell phone\b/g, 'mobile'],
 ];
 
 const PHRASAL_VERBS =
@@ -184,11 +195,279 @@ function normalizeEnglish(input: string): string {
   return s.replace(/\s+/g, ' ').trim();
 }
 
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  let curr = new Array<number>(n + 1);
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    [prev, curr] = [curr, prev];
+  }
+  return prev[n];
+}
+
+function similarity(a: string, b: string): number {
+  const maxLen = Math.max(a.length, b.length);
+  if (maxLen === 0) return 1;
+  return 1 - levenshtein(a, b) / maxLen;
+}
+
+function matchesEnglishConcept(userEn: string, userTokens: string[], term: string): boolean {
+  const normTerm = normalizeEnglish(term);
+  if (!normTerm) return false;
+
+  if (normTerm.includes(' ')) {
+    // Phrase match with word boundaries
+    const escaped = normTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`\\b${escaped}\\b`).test(userEn)) return true;
+    // Also allow small typo tolerance if user typed phrase tokens sequentially
+    const termWords = normTerm.split(' ');
+    if (termWords.every((tw) => matchesEnglishConcept(userEn, userTokens, tw))) {
+      return true;
+    }
+    return false;
+  }
+
+  for (const tok of userTokens) {
+    if (tok === normTerm) return true;
+    // Simple plural / tense stem match for words >= 4 chars
+    if (
+      normTerm.length >= 4 &&
+      (tok.startsWith(normTerm) || (tok.length >= 4 && normTerm.startsWith(tok)))
+    ) {
+      return true;
+    }
+    // Forgive 1-character typo on words >= 5 chars
+    if (normTerm.length >= 5 && tok.length >= 4 && levenshtein(tok, normTerm) <= 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Loose English comprehension grading for Story Time questions.
+ * Accepts natural phrasing, extra details, synonyms, and minor typos as long
+ * as the core answer concept is present.
+ */
+export function isStoryAnswerCorrect(
+  userInput: string,
+  acceptedAnswers: string[],
+  acceptableKeywordGroups?: string[][][]
+): boolean {
+  const userEn = normalizeEnglish(userInput);
+  if (!userEn) return false;
+
+  if (acceptedAnswers.some((acc) => normalizeEnglish(acc) === userEn)) {
+    return true;
+  }
+
+  if (!acceptableKeywordGroups || acceptableKeywordGroups.length === 0) {
+    return false;
+  }
+
+  const userTokens = userEn.split(' ').filter(Boolean);
+
+  return acceptableKeywordGroups.some((pattern) =>
+    pattern.every((conceptSynonyms) =>
+      conceptSynonyms.some((term) => matchesEnglishConcept(userEn, userTokens, term))
+    )
+  );
+}
+
+const NORSK_SPOKEN_EQUIVALENTS: Array<[RegExp, string]> = [
+  [/\bkl\b/g, 'klokken'],
+  [/\bklokka\b/g, 'klokken'],
+  [/\bstua\b/g, 'stuen'],
+  [/\bsøpla\b/g, 'søppelet'],
+  [/\bblokka\b/g, 'blokken'],
+  [/\bkatta\b/g, 'katten'],
+  [/\bjakka\b/g, 'jakken'],
+  [/\bboka\b/g, 'boken'],
+  [/\bsola\b/g, 'solen'],
+  [/\blufta\b/g, 'luften'],
+  [/\bsuppa\b/g, 'suppen'],
+  [/\bkassa\b/g, 'kassen'],
+  [/\bpostkassa\b/g, 'postkassen'],
+  [/\bvekkerklokka\b/g, 'vekkerklokken'],
+  [/\bfor\s+å\b/g, 'for å'],
+  [/\b1\b/g, 'en'],
+  [/\b2\b/g, 'to'],
+  [/\b3\b/g, 'tre'],
+  [/\b4\b/g, 'fire'],
+  [/\b5\b/g, 'fem'],
+  [/\b10\b/g, 'ti'],
+  [/\b20\b/g, 'tjue'],
+  [/\b3\.\b/g, 'tredje'],
+  [/\b9:30\b/g, 'halv ti'],
+  [/\b09:30\b/g, 'halv ti'],
+];
+
+function normalizeSpokenNorwegian(text: string): string {
+  let s = normalizeAnswer(text);
+  for (const [pattern, replacement] of NORSK_SPOKEN_EQUIVALENTS) {
+    s = s.replace(pattern, replacement);
+  }
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Folds acoustically close Norwegian sounds that English-accented learners
+ * commonly approximate (and that nb-NO speech recognition occasionally swaps)
+ * while preserving overall word intelligibility.
+ */
+function phoneticFoldNorwegian(word: string): string {
+  return word
+    .toLowerCase()
+    .replace(/aa/g, 'o')
+    .replace(/[åøö]/g, 'o')
+    .replace(/[æäéèê]/g, 'e')
+    .replace(/y/g, 'i')
+    .replace(/skj|sj|kj|tj|rs|sh/g, 's')
+    .replace(/^hv/g, 'v')
+    .replace(/^(gj|hj|dj)/g, 'j')
+    .replace(/ck|kk/g, 'k')
+    .replace(/([a-z])\1+/g, '$1')
+    .replace(/nd$/g, 'n')
+    .replace(/ld$/g, 'l');
+}
+
+export interface PronunciationEvaluation {
+  passed: boolean;
+  bestTranscript: string;
+  wordResults: Array<{ word: string; understood: boolean }>;
+  score: number;
+}
+
+/**
+ * Evaluates spoken Norwegian transcripts for intelligibility rather than native accent accuracy.
+ * Accepts English-accented vowels, imperfect pitch/intonation, and minor ASR quirks as long
+ * as a Norwegian listener would clearly understand the sentence without guessing.
+ */
+export function evaluateNorwegianPronunciation(
+  spokenAlternatives: string[],
+  targetSentence: string
+): PronunciationEvaluation {
+  const displayTargetWords = targetSentence
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const normTarget = normalizeSpokenNorwegian(targetSentence);
+  const targetTokens = normTarget.split(' ').filter(Boolean);
+  const targetFolded = targetTokens.map(phoneticFoldNorwegian);
+  const targetJoined = targetFolded.join('');
+
+  const cleanedAlts = spokenAlternatives
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (cleanedAlts.length === 0 || targetTokens.length === 0) {
+    return {
+      passed: false,
+      bestTranscript: '',
+      wordResults: displayTargetWords.map((w) => ({ word: w, understood: false })),
+      score: 0,
+    };
+  }
+
+  let bestResult: PronunciationEvaluation | null = null;
+
+  for (const rawAlt of cleanedAlts) {
+    const normSpoken = normalizeSpokenNorwegian(rawAlt);
+    const spokenTokens = normSpoken.split(' ').filter(Boolean);
+    const spokenFolded = spokenTokens.map(phoneticFoldNorwegian);
+
+    // Build single words + adjacent pairs so compound splits (e.g. "oppvask maskinen") match cleanly
+    const spokenCandidates = [...spokenFolded];
+    for (let i = 0; i < spokenFolded.length - 1; i++) {
+      spokenCandidates.push(spokenFolded[i] + spokenFolded[i + 1]);
+    }
+
+    let matchedWeight = 0;
+    let totalWeight = 0;
+    const perTokenUnderstood: boolean[] = [];
+
+    for (let i = 0; i < targetTokens.length; i++) {
+      const tNorm = targetTokens[i];
+      const tFold = targetFolded[i];
+      const weight = tNorm.length >= 4 ? 1.4 : 0.75;
+      totalWeight += weight;
+
+      let bestWordSim = 0;
+      for (const sCand of spokenCandidates) {
+        if (sCand === tFold) {
+          bestWordSim = 1;
+          break;
+        }
+        const sim = similarity(tFold, sCand);
+        if (sim > bestWordSim) bestWordSim = sim;
+      }
+
+      // Also allow a target compound word to match if spoken contains both halves
+      const threshold = tFold.length <= 2 ? 0.5 : tFold.length <= 4 ? 0.6 : 0.64;
+      const understood = bestWordSim >= threshold;
+      perTokenUnderstood.push(understood);
+      if (understood) {
+        matchedWeight += weight;
+      } else if (bestWordSim >= 0.45) {
+        matchedWeight += weight * 0.35;
+      }
+    }
+
+    const weightedWordScore = totalWeight > 0 ? matchedWeight / totalWeight : 0;
+    const spokenJoined = spokenFolded.join('');
+    const overallCharSim = similarity(targetJoined, spokenJoined);
+    const lengthRatio =
+      targetJoined.length > 0 ? spokenJoined.length / targetJoined.length : 0;
+
+    // Intelligible if enough content was clearly understood and not a tiny fragment
+    const score = Math.max(weightedWordScore, overallCharSim);
+    const passed =
+      lengthRatio >= 0.55 &&
+      (weightedWordScore >= 0.68 || overallCharSim >= 0.72);
+
+    // Map token matches back to original displayed words
+    const wordResults = displayTargetWords.map((word, idx) => ({
+      word,
+      understood: perTokenUnderstood[Math.min(idx, perTokenUnderstood.length - 1)] ?? false,
+    }));
+
+    const candidate: PronunciationEvaluation = {
+      passed,
+      bestTranscript: rawAlt,
+      wordResults,
+      score,
+    };
+
+    if (
+      !bestResult ||
+      (candidate.passed && !bestResult.passed) ||
+      (candidate.passed === bestResult.passed && candidate.score > bestResult.score)
+    ) {
+      bestResult = candidate;
+    }
+  }
+
+  return bestResult!;
+}
+
 export function isAnswerCorrect(
   userInput: string,
   acceptedAnswers: string[],
-  questionType?: QuestionType
+  questionType?: QuestionType,
+  acceptableKeywordGroups?: string[][][]
 ): boolean {
+  if (questionType === 'story-qa') {
+    return isStoryAnswerCorrect(userInput, acceptedAnswers, acceptableKeywordGroups);
+  }
+
   const normalized = normalizeAnswer(userInput);
   if (!normalized) return false;
 

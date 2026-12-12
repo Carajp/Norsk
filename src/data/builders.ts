@@ -80,3 +80,45 @@ export function vocab(
     tag,
   };
 }
+
+export function storyQa(
+  id: string,
+  topicId: string,
+  lessonId: string,
+  norskQuestion: string,
+  exampleEnglishAnswer: string,
+  acceptableKeywordGroups: string[][][],
+  tag = 'story'
+): Question {
+  return {
+    id,
+    topicId,
+    lessonId,
+    type: 'story-qa',
+    prompt: norskQuestion,
+    audioText: norskQuestion,
+    acceptedAnswers: [exampleEnglishAnswer],
+    acceptableKeywordGroups,
+    tag,
+  };
+}
+
+export function pronunciation(
+  id: string,
+  topicId: string,
+  lessonId: string,
+  norskSentence: string,
+  englishGloss: string,
+  tag = 'speak'
+): Question {
+  return {
+    id,
+    topicId,
+    lessonId,
+    type: 'pronunciation',
+    prompt: norskSentence,
+    audioText: norskSentence,
+    acceptedAnswers: [norskSentence, englishGloss],
+    tag,
+  };
+}

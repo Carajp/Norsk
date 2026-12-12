@@ -1,26 +1,46 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
+  BookOpen,
   CheckCircle2,
   Eye,
   Keyboard,
   LayoutGrid,
+  Mic,
   RotateCcw,
+  Square,
   Turtle,
   Volume2,
   X,
   XCircle,
 } from 'lucide-react';
+import { findLesson } from '../data/course';
 import { lookupNorwegianWord } from '../data/glossary';
-import { Question, SessionMode } from '../types';
-import { isAnswerCorrect } from '../utils/answerCheck';
-import { isSpeechSupported, speakNorwegian, stopSpeech } from '../utils/speech';
+import { Question, SessionMode, StoryPassage } from '../types';
+import {
+  evaluateNorwegianPronunciation,
+  isAnswerCorrect,
+  PronunciationEvaluation,
+} from '../utils/answerCheck';
+import {
+  isSpeechSupported,
+  speakNorwegian,
+  speakNorwegianPassage,
+  stopSpeech,
+} from '../utils/speech';
+import {
+  isSpeechRecognitionSupported,
+  RecognitionHandle,
+  startNorwegianRecognition,
+} from '../utils/speechRecognition';
 import { LundeHelper, LundeMood } from './LundeHelper';
 import { TutorModal } from './TutorModal';
 
 interface PracticeSessionProps {
   mode: SessionMode;
   questions: Question[];
+  story?: StoryPassage;
   preferKeyboard: boolean;
   geminiApiKey: string;
   onOpenSettings: () => void;
@@ -39,6 +59,7 @@ interface BankToken {
 export const PracticeSession: React.FC<PracticeSessionProps> = ({
   mode,
   questions,
+  story,
   preferKeyboard,
   geminiApiKey,
   onOpenSettings,
@@ -54,6 +75,10 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   const [initialCorrect, setInitialCorrect] = useState(0);
   const [retryIds] = useState<Set<string>>(() => new Set());
 
+  const [showStoryIntro, setShowStoryIntro] = useState<boolean>(() => Boolean(story));
+  const [showStoryPeek, setShowStoryPeek] = useState(false);
+  const [isReadingStory, setIsReadingStory] = useState(false);
+
   const [selectedTokens, setSelectedTokens] = useState<BankToken[]>([]);
   const [typedAnswer, setTypedAnswer] = useState('');
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
@@ -66,10 +91,18 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   const [draggingTrayIdx, setDraggingTrayIdx] = useState<number | null>(null);
   const [showTutor, setShowTutor] = useState(false);
 
+  // Pronunciation capture state
+  const [isListening, setIsListening] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState('');
+  const [spokenAlternatives, setSpokenAlternatives] = useState<string[]>([]);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [pronEval, setPronEval] = useState<PronunciationEvaluation | null>(null);
+
   const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [finished, setFinished] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const recognitionHandleRef = useRef<RecognitionHandle | null>(null);
   const dragStateRef = useRef<{
     active: boolean;
     tokenIdx: number;
@@ -78,9 +111,15 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     moved: boolean;
   }>({ active: false, tokenIdx: -1, startX: 0, startY: 0, moved: false });
   const speechAvailable = isSpeechSupported();
+  const recognitionAvailable = isSpeechRecognitionSupported();
 
   const currentQuestion = queue[currentIndex];
   const isRetryItem = currentIndex >= initialTotal;
+  const activeStory: StoryPassage | undefined = useMemo(() => {
+    if (story) return story;
+    if (!currentQuestion) return undefined;
+    return findLesson(currentQuestion.topicId, currentQuestion.lessonId)?.story;
+  }, [story, currentQuestion]);
 
   const bankTokens: BankToken[] = useMemo(() => {
     if (!currentQuestion?.wordBank) return [];
@@ -93,6 +132,16 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   );
 
   useEffect(() => {
+    recognitionHandleRef.current?.abort();
+    recognitionHandleRef.current = null;
+    setIsListening(false);
+    setInterimTranscript('');
+    setSpokenAlternatives([]);
+    setMicError(null);
+    setPronEval(null);
+    setShowStoryPeek(false);
+    setIsReadingStory(false);
+
     setSelectedTokens([]);
     setTypedAnswer('');
     setSelectedChoice(null);
@@ -101,11 +150,24 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     setShowTutor(false);
     setFeedback('idle');
 
-    if (currentQuestion && currentQuestion.type !== 'en-to-no' && speechAvailable) {
+    if (
+      !showStoryIntro &&
+      currentQuestion &&
+      currentQuestion.type !== 'en-to-no' &&
+      currentQuestion.type !== 'pronunciation' &&
+      speechAvailable
+    ) {
       speakNorwegian(currentQuestion.audioText, 0.94);
     }
 
-    if (preferKeyboard && currentQuestion?.type !== 'vocab-match') {
+    if (
+      !showStoryIntro &&
+      currentQuestion &&
+      (currentQuestion.type === 'story-qa' ||
+        (preferKeyboard &&
+          currentQuestion.type !== 'vocab-match' &&
+          currentQuestion.type !== 'pronunciation'))
+    ) {
       setTimeout(() => inputRef.current?.focus(), 60);
     }
 
@@ -113,8 +175,10 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
 
     return () => {
       stopSpeech();
+      recognitionHandleRef.current?.abort();
+      recognitionHandleRef.current = null;
     };
-  }, [currentIndex, currentQuestion, preferKeyboard, speechAvailable]);
+  }, [currentIndex, currentQuestion, preferKeyboard, speechAvailable, showStoryIntro]);
 
   useEffect(() => {
     if (finished) {
@@ -294,9 +358,228 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     );
   }
 
+  const handleExitSafe = () => {
+    stopSpeech();
+    recognitionHandleRef.current?.abort();
+    recognitionHandleRef.current = null;
+    onExit();
+  };
+
+  const handleWordClick = (idx: number, rawWord: string) => {
+    if (tappedWord?.idx === idx) {
+      setTappedWord(null);
+      return;
+    }
+    const cleanWord = rawWord.replace(/^[«"'.,!?;:()—–-]+|[»"'.,!?;:()—–-]+$/g, '');
+    const translation = lookupNorwegianWord(rawWord);
+    setTappedWord({ idx, word: cleanWord || rawWord, translation });
+    if (cleanWord) {
+      setIsReadingStory(false);
+      speakNorwegian(cleanWord, 0.9);
+    }
+  };
+
+  const handleToggleReadStory = (passage: StoryPassage) => {
+    if (isReadingStory) {
+      stopSpeech();
+      setIsReadingStory(false);
+      return;
+    }
+    setIsReadingStory(true);
+    speakNorwegianPassage(passage.paragraphs, 0.92, () => {
+      setIsReadingStory(false);
+    });
+  };
+
+  const renderClickableText = (text: string, idOffset: number) =>
+    text.split(/\s+/).map((tok, wIdx) => {
+      const tokenId = idOffset + wIdx;
+      return (
+        <React.Fragment key={tokenId}>
+          <button
+            type="button"
+            onClick={() => handleWordClick(tokenId, tok)}
+            className={`norsk-word-btn ${tappedWord?.idx === tokenId ? 'active' : ''}`}
+            title="Tap to see meaning and hear word"
+          >
+            {tok}
+          </button>{' '}
+        </React.Fragment>
+      );
+    });
+
+  if (showStoryIntro && story) {
+    return (
+      <div className="practice-shell">
+        <div className="practice-topbar">
+          <button type="button" onClick={handleExitSafe} className="practice-exit-btn">
+            <ArrowLeft size={18} aria-hidden="true" /> Exit
+          </button>
+
+          <div className="practice-progress-wrap">
+            <div className="practice-progress-meta">
+              <span className="practice-mode-title">{mode.title}</span>
+              <span>Read first · {initialTotal} questions follow</span>
+            </div>
+            <div className="practice-progress-track">
+              <div
+                className="practice-progress-fill"
+                style={{ width: '12%', background: 'var(--pine)' }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <article className="practice-card story-reader-card">
+          <div className="story-reader-head">
+            <div>
+              <div className="story-eyebrow">B1 Reading · Story Time</div>
+              <h2 className="story-title">{story.title}</h2>
+              {story.englishSubtitle ? (
+                <p className="story-subtitle">{story.englishSubtitle}</p>
+              ) : null}
+            </div>
+
+            {speechAvailable ? (
+              <button
+                type="button"
+                onClick={() => handleToggleReadStory(story)}
+                className={`practice-audio-btn ${
+                  isReadingStory ? 'practice-audio-btn--stop' : 'practice-audio-btn--listen'
+                }`}
+              >
+                {isReadingStory ? (
+                  <>
+                    <Square size={15} fill="currentColor" aria-hidden="true" />
+                    <span>Stop reading</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 size={17} aria-hidden="true" />
+                    <span>Listen to story</span>
+                  </>
+                )}
+              </button>
+            ) : null}
+          </div>
+
+          <p className="story-tip">
+            Read at your own pace. Tap any Norwegian word for a quick hint and pronunciation—you can
+            also peek back at the story during the questions.
+          </p>
+
+          {tappedWord ? (
+            <div className="practice-word-hint story-word-hint-sticky">
+              <strong style={{ color: 'var(--ink-primary)' }}>{tappedWord.word}</strong>
+              <span style={{ color: 'var(--ink-secondary)' }}>→</span>
+              <span style={{ fontWeight: 700, color: 'var(--fjord)' }}>
+                {tappedWord.translation ?? 'No quick hint for this form'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setTappedWord(null)}
+                aria-label="Close word translation"
+                style={{ padding: 2, color: 'var(--ink-muted)' }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          ) : null}
+
+          <div className="story-body">
+            {story.paragraphs.map((para, pIdx) => (
+              <p key={pIdx} className="story-paragraph">
+                {renderClickableText(para, 10000 + pIdx * 500)}
+              </p>
+            ))}
+          </div>
+
+          <div className="practice-action-bar">
+            <div className="practice-desktop-helper">
+              <LundeHelper
+                compact
+                mood="idle"
+                message={`Ready when you are—${initialTotal} playful questions in Norwegian (answer in English).`}
+              />
+            </div>
+
+            <img
+              src="./lunde-puffin.png"
+              alt=""
+              aria-hidden="true"
+              width={48}
+              height={48}
+              className="practice-mobile-puffin"
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeech();
+                setIsReadingStory(false);
+                setTappedWord(null);
+                setShowStoryIntro(false);
+              }}
+              className="practice-primary-btn practice-primary-btn--check story-start-btn"
+            >
+              <span>Start {initialTotal} Questions</span>
+              <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          </div>
+        </article>
+      </div>
+    );
+  }
+
+  const handleStartListening = () => {
+    if (feedback !== 'idle' || isListening) return;
+    stopSpeech();
+    setMicError(null);
+    setInterimTranscript('');
+    setSpokenAlternatives([]);
+    setPronEval(null);
+
+    const handle = startNorwegianRecognition({
+      onStart: () => {
+        setIsListening(true);
+      },
+      onInterim: (text) => {
+        setInterimTranscript(text);
+      },
+      onFinal: (alts) => {
+        if (alts.length > 0) {
+          setSpokenAlternatives(alts);
+          setInterimTranscript(alts[0]);
+        }
+      },
+      onError: (msg) => {
+        setMicError(msg);
+        setIsListening(false);
+      },
+      onEnd: () => {
+        setIsListening(false);
+        recognitionHandleRef.current = null;
+      },
+    });
+
+    if (handle) {
+      recognitionHandleRef.current = handle;
+    }
+  };
+
+  const handleStopListening = () => {
+    recognitionHandleRef.current?.stop();
+  };
+
   const getUserAnswer = (): string => {
     if (currentQuestion.type === 'vocab-match') {
       return selectedChoice ?? '';
+    }
+    if (currentQuestion.type === 'story-qa') {
+      return typedAnswer;
+    }
+    if (currentQuestion.type === 'pronunciation') {
+      return pronEval?.bestTranscript ?? spokenAlternatives[0] ?? interimTranscript;
     }
     if (preferKeyboard) {
       return typedAnswer;
@@ -304,15 +587,30 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     return selectedTokens.map((t) => t.text).join(' ');
   };
 
-  const canCheck = getUserAnswer().trim().length > 0;
+  const canCheck =
+    currentQuestion.type === 'pronunciation'
+      ? !isListening && spokenAlternatives.length > 0
+      : getUserAnswer().trim().length > 0;
 
   const handleCheck = () => {
     if (!canCheck || feedback !== 'idle') return;
-    const correct = isAnswerCorrect(
-      getUserAnswer(),
-      currentQuestion.acceptedAnswers,
-      currentQuestion.type
-    );
+    let correct = false;
+
+    if (currentQuestion.type === 'pronunciation') {
+      const evaluation = evaluateNorwegianPronunciation(
+        spokenAlternatives,
+        currentQuestion.audioText
+      );
+      setPronEval(evaluation);
+      correct = evaluation.passed;
+    } else {
+      correct = isAnswerCorrect(
+        getUserAnswer(),
+        currentQuestion.acceptedAnswers,
+        currentQuestion.type,
+        currentQuestion.acceptableKeywordGroups
+      );
+    }
 
     setFeedback(correct ? 'correct' : 'wrong');
 
@@ -373,36 +671,31 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     };
   };
 
-  const handleWordClick = (idx: number, rawWord: string) => {
-    if (tappedWord?.idx === idx) {
-      setTappedWord(null);
-      return;
-    }
-    const cleanWord = rawWord.replace(/^[«"'.,!?;:()—–-]+|[»"'.,!?;:()—–-]+$/g, '');
-    const translation = lookupNorwegianWord(rawWord);
-    setTappedWord({ idx, word: cleanWord || rawWord, translation });
-    if (cleanWord) {
-      speakNorwegian(cleanWord, 0.9);
-    }
-  };
-
   const lundeMood: LundeMood =
     feedback === 'correct' ? 'happy' : feedback === 'wrong' ? 'encouraging' : 'idle';
 
   const lundeText =
     feedback === 'correct'
-      ? 'Helt riktig! Spot on.'
+      ? currentQuestion.type === 'pronunciation'
+        ? 'Bra uttale! Clearly understood.'
+        : 'Helt riktig! Spot on.'
       : feedback === 'wrong'
-        ? mode.kind === 'mistakes'
-          ? 'Not quite—we will keep this one in Mistakes until it sticks.'
-          : 'Not quite—we will try this one again at the end, and save it to Mistakes.'
+        ? currentQuestion.type === 'pronunciation'
+          ? 'Almost there—listen once more and try speaking steadily.'
+          : mode.kind === 'mistakes'
+            ? 'Not quite—we will keep this one in Mistakes until it sticks.'
+            : 'Not quite—we will try this one again at the end, and save it to Mistakes.'
         : isRetryItem
           ? 'Second look at this one—take your time.'
           : currentQuestion.type === 'en-to-no'
             ? 'Translate into Norwegian Bokmål.'
             : currentQuestion.type === 'no-to-en'
               ? 'Tap any Norwegian word to peek at its meaning.'
-              : 'Pick the matching meaning.';
+              : currentQuestion.type === 'story-qa'
+                ? 'Answer in English—any natural phrasing is fine.'
+                : currentQuestion.type === 'pronunciation'
+                  ? 'Read the Norwegian aloud. Clear and understandable beats a native accent.'
+                  : 'Pick the matching meaning.';
 
   const progressPct = Math.min(100, Math.round(((currentIndex + 1) / queue.length) * 100));
 
@@ -411,16 +704,25 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
       ? 'Norsk → English'
       : currentQuestion.type === 'en-to-no'
         ? 'English → Norsk'
-        : 'Vocabulary';
+        : currentQuestion.type === 'story-qa'
+          ? 'Story Question'
+          : currentQuestion.type === 'pronunciation'
+            ? 'Pronunciation'
+            : 'Vocabulary';
 
   const promptTokens = currentQuestion.prompt.split(/\s+/);
-  const hasClickableNorwegian = currentQuestion.type === 'no-to-en';
+  const hasClickableNorwegian =
+    currentQuestion.type === 'no-to-en' ||
+    currentQuestion.type === 'story-qa' ||
+    currentQuestion.type === 'pronunciation';
+  const showKeyboardToggle =
+    currentQuestion.type === 'no-to-en' || currentQuestion.type === 'en-to-no';
 
   return (
     <div className="practice-shell">
       {/* Top Bar */}
       <div className="practice-topbar">
-        <button onClick={onExit} className="practice-exit-btn">
+        <button onClick={handleExitSafe} className="practice-exit-btn">
           <ArrowLeft size={18} aria-hidden="true" /> Exit
         </button>
 
@@ -444,7 +746,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
           </div>
         </div>
 
-        {currentQuestion.type !== 'vocab-match' ? (
+        {showKeyboardToggle ? (
           <button
             onClick={() => onTogglePreferKeyboard(!preferKeyboard)}
             title="Switch between Word Bank and Keyboard typing"
@@ -471,6 +773,16 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
           </div>
 
           <div className="practice-controls-row">
+            {currentQuestion.type === 'story-qa' && activeStory ? (
+              <button
+                type="button"
+                onClick={() => setShowStoryPeek((v) => !v)}
+                className={`practice-story-toggle${showStoryPeek ? ' is-open' : ''}`}
+              >
+                <BookOpen size={16} aria-hidden="true" />
+                <span>{showStoryPeek ? 'Hide Story' : 'Show Story'}</span>
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => setShowTutor(true)}
@@ -509,6 +821,30 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
             ) : null}
           </div>
         </div>
+
+        {/* Collapsible Story Peek Drawer for Story Q&A */}
+        {currentQuestion.type === 'story-qa' && showStoryPeek && activeStory ? (
+          <div className="story-peek-drawer" aria-label={activeStory.title}>
+            <div className="story-peek-head">
+              <strong>{activeStory.title}</strong>
+              <button
+                type="button"
+                onClick={() => setShowStoryPeek(false)}
+                className="story-peek-close"
+                aria-label="Hide story"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="story-peek-body">
+              {activeStory.paragraphs.map((para, pIdx) => (
+                <p key={pIdx} className="story-peek-paragraph">
+                  {renderClickableText(para, 20000 + pIdx * 500)}
+                </p>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {/* Prompt (with tap-to-translate on Norwegian sentences) */}
         <div className="practice-prompt-wrap">
@@ -596,7 +932,68 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
               );
             })}
           </div>
-        ) : preferKeyboard ? (
+        ) : currentQuestion.type === 'pronunciation' ? (
+          <div className="pronunciation-panel">
+            <p className="pronunciation-guide">
+              Read the Norwegian aloud. You pass as long as a Norwegian speaker would understand you
+              clearly—your accent does not need to sound native.
+            </p>
+
+            {!recognitionAvailable ? (
+              <div className="pronunciation-notice">
+                Speech recognition is not available in this browser. Open Lunde in Chrome (Android,
+                tablet, or desktop) or Edge to practise speaking aloud.
+              </div>
+            ) : (
+              <div className="pronunciation-controls">
+                {isListening ? (
+                  <button
+                    type="button"
+                    onClick={handleStopListening}
+                    className="mic-btn is-listening"
+                  >
+                    <Square size={18} fill="currentColor" aria-hidden="true" />
+                    <span>Listening… Tap to stop</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={feedback !== 'idle'}
+                    onClick={handleStartListening}
+                    className="mic-btn"
+                  >
+                    <Mic size={20} aria-hidden="true" />
+                    <span>
+                      {spokenAlternatives.length > 0 ? 'Record again' : 'Tap to speak'}
+                    </span>
+                  </button>
+                )}
+
+                {spokenAlternatives.length > 0 && !isListening && feedback === 'idle' ? (
+                  <span className="pronunciation-ready-hint">
+                    Ready—tap Check, or record again if you like.
+                  </span>
+                ) : null}
+              </div>
+            )}
+
+            {micError ? <div className="pronunciation-error">{micError}</div> : null}
+
+            {isListening || interimTranscript || spokenAlternatives.length > 0 ? (
+              <div className={`heard-transcript-box${isListening ? ' is-live' : ''}`}>
+                <div className="heard-transcript-label">
+                  {isListening ? 'Listening in Norwegian…' : 'What Lunde heard'}
+                </div>
+                <div className="heard-transcript-text">
+                  {pronEval?.bestTranscript ||
+                    spokenAlternatives[0] ||
+                    interimTranscript ||
+                    'Speak now…'}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : currentQuestion.type === 'story-qa' || preferKeyboard ? (
           <div>
             <input
               ref={inputRef}
@@ -611,20 +1008,13 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
                 }
               }}
               placeholder={
-                currentQuestion.type === 'en-to-no'
-                  ? 'Type your Norwegian translation…'
-                  : 'Type your English translation…'
+                currentQuestion.type === 'story-qa'
+                  ? 'Write your answer in English…'
+                  : currentQuestion.type === 'en-to-no'
+                    ? 'Type your Norwegian translation…'
+                    : 'Type your English translation…'
               }
-              style={{
-                width: '100%',
-                padding: '16px 18px',
-                fontSize: '1.2rem',
-                borderRadius: 'var(--radius-md)',
-                border: '2px solid var(--border-strong)',
-                background: 'var(--bg-paper)',
-                color: 'var(--ink-primary)',
-                outline: 'none',
-              }}
+              className="practice-text-input"
             />
           </div>
         ) : (
@@ -729,10 +1119,50 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
               />
             )}
             <div className="practice-feedback-body">
-              <div style={{ fontWeight: 800 }}>
-                {feedback === 'correct' ? 'Correct!' : 'Accepted answer:'}
-              </div>
-              <div>{currentQuestion.acceptedAnswers[0]}</div>
+              {currentQuestion.type === 'pronunciation' ? (
+                <>
+                  <div style={{ fontWeight: 800 }}>
+                    {feedback === 'correct'
+                      ? 'Clearly understood!'
+                      : 'Not quite clear enough yet'}
+                  </div>
+                  <div className="pronunciation-feedback-sub">
+                    {feedback === 'correct'
+                      ? 'A Norwegian speaker would understand you cleanly.'
+                      : 'Try listening once more and speaking steadily—your accent does not need to be native.'}
+                  </div>
+                  {pronEval && pronEval.wordResults.length > 0 ? (
+                    <div className="word-clarity-row" aria-label="Word clarity">
+                      {pronEval.wordResults.map((wr, idx) => (
+                        <span
+                          key={idx}
+                          className={`word-clarity-chip${wr.understood ? ' is-clear' : ' is-unclear'}`}
+                        >
+                          {wr.word}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  {currentQuestion.acceptedAnswers[1] ? (
+                    <div className="pronunciation-meaning-line">
+                      Meaning: {currentQuestion.acceptedAnswers[1]}
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <div style={{ fontWeight: 800 }}>
+                    {feedback === 'correct'
+                      ? currentQuestion.type === 'story-qa'
+                        ? 'Spot on!'
+                        : 'Correct!'
+                      : currentQuestion.type === 'story-qa'
+                        ? 'Example answer:'
+                        : 'Accepted answer:'}
+                  </div>
+                  <div>{currentQuestion.acceptedAnswers[0]}</div>
+                </>
+              )}
             </div>
             {feedback === 'wrong' ? (
               <button

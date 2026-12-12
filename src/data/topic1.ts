@@ -1,5 +1,6 @@
 import { Topic } from '../types';
 import { enToNo, noToEn, vocab } from './builders';
+import { topic1PronunciationLesson, topic1StoryLesson } from './topic1Extra';
 
 const T = 'topic-1';
 
@@ -139,5 +140,7 @@ export const topic1: Topic = {
       { no: 'Det var synd at du ikke kunne bli med.', en: 'It was a pity that you could not join us.', word: 'det var synd', meaning: 'that is a pity / shame', wrong: ['that is brilliant', 'that is odd', 'that is fine'], tag: 'phrase' },
       { no: 'Uansett hvordan det går, har vi lært mye.', en: 'Regardless of how it goes, we have learnt a lot.', word: 'uansett', meaning: 'regardless / anyway', wrong: ['meanwhile', 'otherwise', 'therefore'], tag: 'adverb' },
     ]),
+    topic1StoryLesson,
+    topic1PronunciationLesson,
   ],
 };

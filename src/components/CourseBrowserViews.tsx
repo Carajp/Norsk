@@ -426,7 +426,7 @@ export const CourseBrowserViews: React.FC<CourseBrowserViewsProps> = ({
                       <div className="lesson-score-pill" aria-label="Last score">
                         {lp?.lastScore !== null && lp?.lastScore !== undefined
                           ? `${lp.lastScore} / ${lp.lastTotal}`
-                          : '— / 10'}
+                          : `— / ${lesson.questionCount ?? 10}`}
                       </div>
                     </div>
 

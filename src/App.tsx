@@ -55,6 +55,7 @@ import {
   ProgressState,
   Question,
   SessionMode,
+  StoryPassage,
 } from './types';
 import {
   getSavedClientId,
@@ -99,6 +100,7 @@ export function App() {
   const [activeSession, setActiveSession] = useState<{
     mode: SessionMode;
     questions: Question[];
+    story?: StoryPassage;
   } | null>(null);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [driveClientId, setDriveClientId] = useState<string>(() => getSavedClientId());
@@ -293,7 +295,7 @@ export function App() {
     const lesson = findLesson(topicId, lessonId);
     if (!lesson) return;
     sessionStartScoreRef.current = latestProgressRef.current.totalScore ?? 0;
-    const picked = selectLessonQuestions(lesson, 10);
+    const picked = selectLessonQuestions(lesson, lesson.questionCount ?? 10);
     setActiveSession({
       mode: {
         kind: 'lesson',
@@ -302,6 +304,7 @@ export function App() {
         title: `Lesson ${lesson.number}: ${lesson.title}`,
       },
       questions: picked,
+      story: lesson.story,
     });
   };
 
@@ -592,6 +595,7 @@ export function App() {
         <PracticeSession
           mode={activeSession.mode}
           questions={activeSession.questions}
+          story={activeSession.story}
           preferKeyboard={progress.preferKeyboard}
           geminiApiKey={settings.geminiApiKey}
           onOpenSettings={openSettingsModal}

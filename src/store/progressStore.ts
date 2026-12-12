@@ -385,7 +385,9 @@ export function selectTopicReviewQuestions(
   state: ProgressState,
   count = 10
 ): Question[] {
-  const allQuestions = topic.lessons.flatMap((l) => l.questions);
+  const allQuestions = topic.lessons
+    .flatMap((l) => l.questions)
+    .filter((q) => q.type !== 'story-qa' && q.type !== 'pronunciation');
   const mistakeSet = new Set(state.mistakeIds);
 
   const scored = allQuestions.map((q) => {
