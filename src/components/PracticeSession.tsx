@@ -417,76 +417,28 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   const hasClickableNorwegian = currentQuestion.type === 'no-to-en';
 
   return (
-    <div
-      style={{
-        maxWidth: 920,
-        margin: '0 auto',
-        padding: '24px 24px 48px',
-        minHeight: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 20,
-      }}
-    >
+    <div className="practice-shell">
       {/* Top Bar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 16,
-          flexWrap: 'wrap',
-        }}
-      >
-        <button
-          onClick={onExit}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '10px 16px',
-            borderRadius: 'var(--radius-sm)',
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border-soft)',
-            fontWeight: 700,
-          }}
-        >
-          <ArrowLeft size={18} /> Exit
+      <div className="practice-topbar">
+        <button onClick={onExit} className="practice-exit-btn">
+          <ArrowLeft size={18} aria-hidden="true" /> Exit
         </button>
 
-        <div style={{ flex: 1, minWidth: 200 }}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              fontSize: '0.9rem',
-              fontWeight: 700,
-              color: 'var(--ink-secondary)',
-              marginBottom: 6,
-            }}
-          >
-            <span>{mode.title}</span>
-            <span>
+        <div className="practice-progress-wrap">
+          <div className="practice-progress-meta">
+            <span className="practice-mode-title">{mode.title}</span>
+            <span className="tabular-nums">
               {isRetryItem
                 ? `Retry · ${currentIndex + 1} / ${queue.length}`
                 : `${currentIndex + 1} / ${initialTotal}`}
             </span>
           </div>
-          <div
-            style={{
-              height: 10,
-              background: 'var(--bg-soft)',
-              borderRadius: 999,
-              overflow: 'hidden',
-            }}
-          >
+          <div className="practice-progress-track">
             <div
+              className="practice-progress-fill"
               style={{
                 width: `${progressPct}%`,
-                height: '100%',
                 background: isRetryItem ? 'var(--amber)' : 'var(--fjord)',
-                borderRadius: 999,
-                transition: 'width 0.25s ease',
               }}
             />
           </div>
@@ -496,77 +448,29 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
           <button
             onClick={() => onTogglePreferKeyboard(!preferKeyboard)}
             title="Switch between Word Bank and Keyboard typing"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 14px',
-              borderRadius: 'var(--radius-sm)',
-              background: preferKeyboard ? 'var(--fjord-soft)' : 'var(--bg-card)',
-              border: `1px solid ${preferKeyboard ? 'var(--fjord)' : 'var(--border-soft)'}`,
-              color: preferKeyboard ? 'var(--fjord)' : 'var(--ink-primary)',
-              fontWeight: 700,
-              fontSize: '0.92rem',
-            }}
+            className={`practice-mode-btn${preferKeyboard ? ' is-keyboard' : ''}`}
           >
-            {preferKeyboard ? <LayoutGrid size={18} /> : <Keyboard size={18} />}
-            {preferKeyboard ? 'Use Word Bank' : 'Use Keyboard'}
+            {preferKeyboard ? (
+              <LayoutGrid size={17} aria-hidden="true" />
+            ) : (
+              <Keyboard size={17} aria-hidden="true" />
+            )}
+            <span>{preferKeyboard ? 'Use Word Bank' : 'Use Keyboard'}</span>
           </button>
         ) : null}
       </div>
 
       {/* Main Question Card */}
-      <div
-        style={{
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border-soft)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '28px 28px 26px',
-          boxShadow: 'var(--shadow-card)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 22,
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span
-              style={{
-                padding: '4px 12px',
-                borderRadius: 999,
-                background: 'var(--fjord-soft)',
-                color: 'var(--fjord)',
-                fontWeight: 700,
-                fontSize: '0.86rem',
-              }}
-            >
-              {typeLabel}
-            </span>
+      <div className="practice-card">
+        <div className="practice-card-toolbar">
+          <div className="practice-type-tags">
+            <span className="practice-type-pill">{typeLabel}</span>
             {currentQuestion.tag ? (
-              <span
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: 999,
-                  background: 'var(--heather-soft)',
-                  color: 'var(--heather)',
-                  fontSize: '0.84rem',
-                  fontWeight: 700,
-                }}
-              >
-                {currentQuestion.tag}
-              </span>
+              <span className="practice-tag-pill">{currentQuestion.tag}</span>
             ) : null}
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="practice-controls-row">
             <button
               type="button"
               onClick={() => setShowTutor(true)}
@@ -585,36 +489,21 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
             {speechAvailable ? (
               <>
                 <button
+                  type="button"
                   onClick={() => speakNorwegian(currentQuestion.audioText, 0.94)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '8px 14px',
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'var(--fjord-soft)',
-                    color: 'var(--fjord)',
-                    fontWeight: 700,
-                    fontSize: '0.92rem',
-                  }}
+                  className="practice-audio-btn practice-audio-btn--listen"
                 >
-                  <Volume2 size={18} /> Listen
+                  <Volume2 size={17} aria-hidden="true" />
+                  <span>Listen</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => speakNorwegian(currentQuestion.audioText, 0.65)}
                   title="Listen slowly"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '8px 12px',
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'var(--bg-soft)',
-                    fontWeight: 700,
-                    fontSize: '0.92rem',
-                  }}
+                  className="practice-audio-btn practice-audio-btn--slow"
                 >
-                  <Turtle size={18} /> Slow
+                  <Turtle size={17} aria-hidden="true" />
+                  <span>Slow</span>
                 </button>
               </>
             ) : null}
@@ -622,15 +511,8 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
         </div>
 
         {/* Prompt (with tap-to-translate on Norwegian sentences) */}
-        <div>
-          <div
-            style={{
-              fontSize: '1.58rem',
-              fontWeight: 700,
-              lineHeight: 1.45,
-              color: 'var(--ink-primary)',
-            }}
-          >
+        <div className="practice-prompt-wrap">
+          <div className="practice-prompt-text">
             {hasClickableNorwegian
               ? promptTokens.map((tok, idx) => (
                   <React.Fragment key={idx}>
@@ -648,19 +530,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
           </div>
 
           {tappedWord ? (
-            <div
-              style={{
-                marginTop: 12,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 10,
-                padding: '8px 14px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--amber-soft)',
-                border: '1px solid var(--amber)',
-                fontSize: '0.98rem',
-              }}
-            >
+            <div className="practice-word-hint">
               <strong style={{ color: 'var(--ink-primary)' }}>{tappedWord.word}</strong>
               <span style={{ color: 'var(--ink-secondary)' }}>→</span>
               <span style={{ fontWeight: 700, color: 'var(--fjord)' }}>
@@ -758,24 +628,14 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
             />
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="practice-builder">
             {/* Answer Tray */}
             <div
-              style={{
-                minHeight: 74,
-                padding: '12px 14px',
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--bg-paper)',
-                border: '2px dashed var(--border-strong)',
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: 8,
-              }}
+              className={`practice-answer-tray${selectedTokens.length === 0 ? ' is-empty' : ''}`}
             >
               {selectedTokens.length === 0 ? (
-                <span style={{ color: 'var(--ink-muted)', fontSize: '1rem' }}>
-                  Tap words below to build your answer (press &amp; drag words here to reorder)…
+                <span className="practice-tray-placeholder">
+                  Build your answer here · drag to reorder
                 </span>
               ) : (
                 selectedTokens.map((tok, pos) => {
@@ -787,20 +647,9 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
                       data-tray-pos={pos}
                       disabled={feedback !== 'idle'}
                       onPointerDown={(e) => handleTrayPointerDown(e, tok.idx)}
+                      className={`practice-tray-pill${isDragging ? ' is-dragging' : ''}`}
                       style={{
-                        padding: '10px 15px',
-                        borderRadius: 'var(--radius-sm)',
-                        background: isDragging ? 'var(--fjord-soft)' : 'var(--bg-card)',
-                        border: `1.5px solid ${isDragging ? 'var(--terracotta)' : 'var(--fjord)'}`,
-                        fontSize: '1.08rem',
-                        fontWeight: 700,
-                        touchAction: 'none',
                         cursor: feedback === 'idle' ? 'grab' : 'default',
-                        transform: isDragging ? 'scale(1.06)' : 'none',
-                        boxShadow: isDragging
-                          ? '0 6px 14px rgba(23, 43, 56, 0.16)'
-                          : '0 2px 0 var(--border-soft)',
-                        userSelect: 'none',
                       }}
                     >
                       {tok.text}
@@ -813,50 +662,33 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
                 <button
                   onClick={() => setSelectedTokens([])}
                   title="Clear"
-                  style={{
-                    marginLeft: 'auto',
-                    padding: '6px 10px',
-                    borderRadius: 'var(--radius-sm)',
-                    color: 'var(--ink-secondary)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: '0.9rem',
-                  }}
+                  className="practice-clear-btn"
                 >
-                  <RotateCcw size={15} /> Clear
+                  <RotateCcw size={15} aria-hidden="true" /> Clear
                 </button>
               ) : null}
             </div>
 
             {/* Word Bank */}
             {currentQuestion.type === 'en-to-no' && feedback === 'idle' ? (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div className="practice-peek-row">
                 <button
                   type="button"
                   onClick={() => setPeekBankMode((v) => !v)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '6px 12px',
-                    borderRadius: 999,
-                    background: peekBankMode ? 'var(--amber-soft)' : 'var(--bg-soft)',
-                    border: `1px solid ${peekBankMode ? 'var(--amber)' : 'transparent'}`,
-                    color: peekBankMode ? 'var(--amber)' : 'var(--ink-secondary)',
-                    fontWeight: 700,
-                    fontSize: '0.86rem',
-                  }}
+                  className={`practice-peek-btn${peekBankMode ? ' is-active' : ''}`}
                 >
-                  <Eye size={15} />
-                  {peekBankMode ? 'Peeking meanings (tap to stop)' : 'Peek Norwegian word meanings'}
+                  <Eye size={14} aria-hidden="true" />
+                  <span>
+                    {peekBankMode ? 'Peeking meanings (tap to stop)' : 'Peek meanings'}
+                  </span>
                 </button>
               </div>
             ) : null}
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            <div className="practice-word-bank">
               {bankTokens.map((tok) => {
                 const used = usedTokenIndices.has(tok.idx);
+                const isPeeking = peekBankMode && currentQuestion.type === 'en-to-no' && !used;
                 return (
                   <button
                     key={tok.idx}
@@ -868,24 +700,9 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
                         handleWordClick(1000 + tok.idx, tok.text);
                       }
                     }}
-                    style={{
-                      padding: '11px 16px',
-                      borderRadius: 'var(--radius-sm)',
-                      background: used
-                        ? 'var(--bg-soft)'
-                        : peekBankMode && currentQuestion.type === 'en-to-no'
-                          ? 'var(--amber-soft)'
-                          : 'var(--bg-card)',
-                      border: `1.5px solid ${
-                        peekBankMode && currentQuestion.type === 'en-to-no' && !used
-                          ? 'var(--amber)'
-                          : 'var(--border-strong)'
-                      }`,
-                      color: used ? 'transparent' : 'var(--ink-primary)',
-                      fontSize: '1.08rem',
-                      fontWeight: 700,
-                      boxShadow: used ? 'none' : '0 2px 0 var(--border-soft)',
-                    }}
+                    className={`practice-bank-pill${used ? ' is-used' : ''}${
+                      isPeeking ? ' is-peeking' : ''
+                    }`}
                   >
                     {tok.text}
                   </button>
@@ -898,28 +715,20 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
         {/* Feedback Banner */}
         {feedback !== 'idle' ? (
           <div
-            style={{
-              padding: '16px 18px',
-              borderRadius: 'var(--radius-md)',
-              background: feedback === 'correct' ? 'var(--pine-soft)' : 'var(--terracotta-soft)',
-              border: `1.5px solid ${
-                feedback === 'correct' ? 'var(--pine)' : 'var(--terracotta)'
-              }`,
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 12,
-            }}
+            className={`practice-feedback${
+              feedback === 'correct' ? ' is-correct' : ' is-wrong'
+            }`}
           >
             {feedback === 'correct' ? (
-              <CheckCircle2 size={24} color="var(--pine)" style={{ flexShrink: 0, marginTop: 2 }} />
+              <CheckCircle2 size={22} color="var(--pine)" style={{ flexShrink: 0, marginTop: 2 }} />
             ) : (
               <XCircle
-                size={24}
+                size={22}
                 color="var(--terracotta)"
                 style={{ flexShrink: 0, marginTop: 2 }}
               />
             )}
-            <div style={{ fontSize: '1.05rem', flex: 1 }}>
+            <div className="practice-feedback-body">
               <div style={{ fontWeight: 800 }}>
                 {feedback === 'correct' ? 'Correct!' : 'Accepted answer:'}
               </div>
@@ -929,16 +738,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
               <button
                 type="button"
                 onClick={handleOverrideRight}
-                style={{
-                  padding: '8px 13px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--bg-card)',
-                  border: '1.5px solid var(--border-strong)',
-                  color: 'var(--ink-primary)',
-                  fontWeight: 700,
-                  fontSize: '0.88rem',
-                  flexShrink: 0,
-                }}
+                className="practice-override-btn"
               >
                 My answer was right
               </button>
@@ -946,49 +746,37 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
           </div>
         ) : null}
 
-        {/* Bottom row: Lunde + Check/Continue */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 16,
-            flexWrap: 'wrap',
-            marginTop: 4,
-          }}
-        >
-          <div style={{ flex: 1, minWidth: 240 }}>
+        {/* Bottom row: Full LundeHelper on tablet/desktop; persistent pointing puffin + Check bar on mobile */}
+        <div className="practice-action-bar">
+          <div className="practice-desktop-helper">
             <LundeHelper compact mood={lundeMood} message={lundeText} />
           </div>
+
+          <img
+            src="./lunde-puffin.png"
+            alt=""
+            aria-hidden="true"
+            width={48}
+            height={48}
+            className="practice-mobile-puffin"
+          />
 
           {feedback === 'idle' ? (
             <button
               disabled={!canCheck}
               onClick={handleCheck}
-              style={{
-                padding: '15px 34px',
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--fjord)',
-                color: '#FFFFFF',
-                fontWeight: 800,
-                fontSize: '1.1rem',
-                minWidth: 160,
-              }}
+              className="practice-primary-btn practice-primary-btn--check"
             >
               Check
             </button>
           ) : (
             <button
               onClick={handleNext}
-              style={{
-                padding: '15px 34px',
-                borderRadius: 'var(--radius-md)',
-                background: feedback === 'correct' ? 'var(--pine)' : 'var(--terracotta)',
-                color: '#FFFFFF',
-                fontWeight: 800,
-                fontSize: '1.1rem',
-                minWidth: 160,
-              }}
+              className={`practice-primary-btn ${
+                feedback === 'correct'
+                  ? 'practice-primary-btn--correct'
+                  : 'practice-primary-btn--wrong'
+              }`}
             >
               {currentIndex + 1 >= queue.length ? 'Finish' : 'Continue'}
             </button>
