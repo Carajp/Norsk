@@ -376,40 +376,33 @@ export function selectLessonQuestions(lesson: Lesson, count = 10): Question[] {
 }
 
 /**
- * Selects 10 questions across a topic, prioritizing questions the user
- * currently has in Mistakes or has missed most often historically,
- * without including both translation directions of the same sentence.
+ * Selects 10 questions uniformly at random across ALL standard questions
+ * in a topic (all 8 lessons / 240 questions), without including both
+ * translation directions of the same sentence in the same session.
+ * (Excludes story-qa and pronunciation, which have dedicated lesson formats.)
  */
 export function selectTopicReviewQuestions(
   topic: Topic,
-  state: ProgressState,
+  _state?: ProgressState,
   count = 10
 ): Question[] {
   const allQuestions = topic.lessons
     .flatMap((l) => l.questions)
     .filter((q) => q.type !== 'story-qa' && q.type !== 'pronunciation');
-  const mistakeSet = new Set(state.mistakeIds);
 
-  const scored = allQuestions.map((q) => {
-    const inMistakes = mistakeSet.has(q.id) ? 100 : 0;
-    const missCount = state.questionMissCounts[q.id] ?? 0;
-    const jitter = Math.random() * 5;
-    return { q, priority: inMistakes + missCount * 10 + jitter };
-  });
-
-  scored.sort((a, b) => b.priority - a.priority);
+  const shuffled = shuffleArray(allQuestions);
 
   const picked: Question[] = [];
   const seenPairs = new Set<string>();
-  for (const item of scored) {
+  for (const q of shuffled) {
     if (picked.length >= count) break;
-    const pairKey = getTranslationPairKey(item.q);
+    const pairKey = getTranslationPairKey(q);
     if (pairKey && seenPairs.has(pairKey)) continue;
     if (pairKey) seenPairs.add(pairKey);
-    picked.push(item.q);
+    picked.push(q);
   }
 
-  return shuffleArray(picked);
+  return picked;
 }
 
 export function exportProgressJson(state: ProgressState): string {
