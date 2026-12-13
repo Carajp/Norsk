@@ -35,7 +35,7 @@ export const TutorModal: React.FC<TutorModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -44,6 +44,13 @@ export const TutorModal: React.FC<TutorModalProps> = ({
   useEffect(() => {
     setTimeout(() => inputRef.current?.focus(), 80);
   }, []);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [draft]);
 
   const sendMessage = async (text: string) => {
     const clean = text.trim();
@@ -330,15 +337,25 @@ export const TutorModal: React.FC<TutorModalProps> = ({
             borderTop: '1px solid var(--border-soft)',
             background: 'var(--bg-paper)',
             display: 'flex',
+            alignItems: 'flex-end',
             gap: 10,
           }}
         >
-          <input
+          <textarea
             ref={inputRef}
-            type="text"
+            rows={1}
             value={draft}
             disabled={!geminiApiKey.trim() || loading}
             onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              const isTouch =
+                typeof window !== 'undefined' &&
+                window.matchMedia('(pointer: coarse)').matches;
+              if (e.key === 'Enter' && !e.shiftKey && !isTouch) {
+                e.preventDefault();
+                void sendMessage(draft);
+              }
+            }}
             placeholder={
               geminiApiKey.trim()
                 ? 'Ask a follow-up question…'
@@ -346,11 +363,17 @@ export const TutorModal: React.FC<TutorModalProps> = ({
             }
             style={{
               flex: 1,
-              padding: '13px 16px',
+              minWidth: 0,
+              padding: '12px 16px',
               borderRadius: 'var(--radius-md)',
               border: '1.5px solid var(--border-strong)',
               background: 'var(--bg-card)',
+              fontFamily: 'inherit',
               fontSize: '1.04rem',
+              lineHeight: 1.45,
+              maxHeight: 160,
+              overflowY: 'auto',
+              resize: 'none',
               outline: 'none',
             }}
           />
@@ -358,7 +381,8 @@ export const TutorModal: React.FC<TutorModalProps> = ({
             type="submit"
             disabled={!geminiApiKey.trim() || !draft.trim() || loading}
             style={{
-              padding: '0 22px',
+              minHeight: 48,
+              padding: '0 20px',
               borderRadius: 'var(--radius-md)',
               background: 'var(--fjord)',
               color: '#FFFFFF',
@@ -367,6 +391,7 @@ export const TutorModal: React.FC<TutorModalProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
+              flexShrink: 0,
             }}
           >
             <Send size={17} /> Send
