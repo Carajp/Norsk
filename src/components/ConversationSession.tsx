@@ -5,7 +5,6 @@ import {
   Mic,
   Send,
   Settings,
-  Square,
   Turtle,
   Volume2,
   VolumeX,
@@ -30,7 +29,7 @@ import {
 import {
   isSpeechRecognitionSupported,
   RecognitionHandle,
-  startNorwegianRecognition,
+  startContinuousNorwegianRecognition,
 } from '../utils/speechRecognition';
 
 interface ConversationSessionProps {
@@ -54,7 +53,6 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
   const [isThinking, setIsThinking] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [interimTranscript, setInterimTranscript] = useState('');
   const [micError, setMicError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [showTypeBox, setShowTypeBox] = useState(false);
@@ -165,7 +163,7 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, isThinking, interimTranscript, closingStage]);
+  }, [messages, isThinking, closingStage]);
 
   useEffect(() => {
     const el = typeInputRef.current;
@@ -183,7 +181,6 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
       setIsSpeaking(false);
       setApiError(null);
       setMicError(null);
-      setInterimTranscript('');
       setTypedDraft('');
 
       const goodbye = isGoodbyeUtterance(clean);
@@ -248,22 +245,19 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
     setIsSpeaking(false);
     setMicError(null);
     setApiError(null);
-    setInterimTranscript('');
 
-    const handle = startNorwegianRecognition({
+    const handle = startContinuousNorwegianRecognition({
       onStart: () => {
         if (!isMountedRef.current) return;
         setIsListening(true);
       },
-      onInterim: (text) => {
+      onFinal: (transcript) => {
         if (!isMountedRef.current) return;
-        setInterimTranscript(text);
-      },
-      onFinal: (alts) => {
-        if (!isMountedRef.current) return;
-        const recognised = alts[0]?.trim();
+        const recognised = transcript.trim();
         if (recognised) {
           void sendUserTurn(recognised);
+        } else {
+          setMicError('Didn’t catch any speech — tap the microphone and try again whenever you’re ready.');
         }
       },
       onError: (msg) => {
@@ -283,8 +277,15 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
     }
   };
 
-  const handleStopListening = () => {
+  const handleSendVoice = () => {
     recognitionRef.current?.stop();
+  };
+
+  const handleCancelVoice = () => {
+    recognitionRef.current?.abort();
+    recognitionRef.current = null;
+    setIsListening(false);
+    setMicError(null);
   };
 
   const handleWordClick = (key: string, rawWord: string) => {
@@ -499,26 +500,38 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
         {/* Voice-First Dock */}
         {hasApiKey && closingStage === 'active' ? (
           <div className="conv-dock">
-            {isListening || interimTranscript ? (
-              <div className="heard-transcript-box is-live conv-live-caption">
-                <div className="heard-transcript-label">Hearing your Norwegian…</div>
-                <div className="heard-transcript-text">
-                  {interimTranscript || 'Speak naturally in Norwegian…'}
-                </div>
+            {isListening ? (
+              <div className="conv-listening-bar" role="status" aria-live="polite">
+                <span className="conv-listening-dot" aria-hidden="true" />
+                <span>
+                  Listening… take your time and pause whenever you need. Tap{' '}
+                  <strong>Send</strong> when you’re done.
+                </span>
               </div>
             ) : null}
 
             <div className="conv-dock-actions">
               {recognitionAvailable ? (
                 isListening ? (
-                  <button
-                    type="button"
-                    onClick={handleStopListening}
-                    className="mic-btn is-listening conv-mic-btn"
-                  >
-                    <Square size={18} fill="currentColor" aria-hidden="true" />
-                    <span>Listening… Tap to send</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleCancelVoice}
+                      className="conv-cancel-btn"
+                      title="Discard recording without sending"
+                    >
+                      <X size={18} aria-hidden="true" />
+                      <span>Cancel</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSendVoice}
+                      className="mic-btn is-listening conv-mic-btn"
+                    >
+                      <Send size={18} aria-hidden="true" />
+                      <span>Send</span>
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -537,15 +550,17 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => setShowTypeBox((v) => !v)}
-                className={`conv-type-toggle${showTypeBox ? ' is-open' : ''}`}
-                title="Type a message instead of speaking"
-              >
-                <Keyboard size={17} aria-hidden="true" />
-                <span>{showTypeBox ? 'Hide keyboard' : 'Type'}</span>
-              </button>
+              {!isListening ? (
+                <button
+                  type="button"
+                  onClick={() => setShowTypeBox((v) => !v)}
+                  className={`conv-type-toggle${showTypeBox ? ' is-open' : ''}`}
+                  title="Type a message instead of speaking"
+                >
+                  <Keyboard size={17} aria-hidden="true" />
+                  <span>{showTypeBox ? 'Hide keyboard' : 'Type'}</span>
+                </button>
+              ) : null}
             </div>
 
             {showTypeBox || !recognitionAvailable ? (

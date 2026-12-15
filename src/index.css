@@ -2921,8 +2921,58 @@ button.browser-card:hover {
   border-top: 1px solid var(--border-soft);
 }
 
-.conv-live-caption {
-  margin: 0;
+.conv-listening-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--terracotta-soft);
+  border: 1px solid rgba(214, 95, 62, 0.28);
+  color: var(--ink-primary);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.conv-listening-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--terracotta);
+  flex-shrink: 0;
+  animation: convRecordPulse 1.3s ease-in-out infinite;
+}
+
+@keyframes convRecordPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.82);
+  }
+}
+
+.conv-cancel-btn {
+  min-block-size: 52px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-soft);
+  border: 1px solid var(--border-soft);
+  color: var(--ink-secondary);
+  font-size: 0.92rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.conv-cancel-btn:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
 }
 
 .conv-dock-actions {
@@ -3072,7 +3122,8 @@ button.browser-card:hover {
     font-size: 0.98rem;
   }
 
-  .conv-type-toggle {
+  .conv-type-toggle,
+  .conv-cancel-btn {
     min-block-size: 48px;
     padding: 0 13px;
   }
