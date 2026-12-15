@@ -1,6 +1,7 @@
 import {
   Lesson,
   LessonProgress,
+  ProficiencyProfile,
   ProgressState,
   Question,
   StalenessStatus,
@@ -25,6 +26,41 @@ function daysBetweenDates(fromYmd: string, toYmd: string): number {
   return Math.round((toUtc - fromUtc) / (1000 * 60 * 60 * 24));
 }
 
+export function createInitialProficiencyProfile(): ProficiencyProfile {
+  return {
+    cefrEstimate: 'B1',
+    summary:
+      'Starting at B1 intermediate: comfortable with everyday Norwegian topics and ready for natural, clear spoken conversation.',
+    sessionsCount: 0,
+    recentNotes: [],
+    updatedAt: new Date(0).toISOString(),
+  };
+}
+
+function normalizeProficiency(raw: unknown): ProficiencyProfile {
+  const base = createInitialProficiencyProfile();
+  if (!raw || typeof raw !== 'object') return base;
+  const r = raw as Partial<ProficiencyProfile>;
+  return {
+    cefrEstimate:
+      typeof r.cefrEstimate === 'string' && r.cefrEstimate.trim().length > 0
+        ? r.cefrEstimate.trim()
+        : base.cefrEstimate,
+    summary:
+      typeof r.summary === 'string' && r.summary.trim().length > 0
+        ? r.summary.trim()
+        : base.summary,
+    sessionsCount:
+      typeof r.sessionsCount === 'number' && Number.isFinite(r.sessionsCount)
+        ? Math.max(0, Math.floor(r.sessionsCount))
+        : 0,
+    recentNotes: Array.isArray(r.recentNotes)
+      ? r.recentNotes.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 6)
+      : [],
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : base.updatedAt,
+  };
+}
+
 export function createInitialProgress(): ProgressState {
   return {
     version: 1,
@@ -38,6 +74,7 @@ export function createInitialProgress(): ProgressState {
     mistakeIds: [],
     questionMissCounts: {},
     preferKeyboard: false,
+    proficiency: createInitialProficiencyProfile(),
   };
 }
 
@@ -58,6 +95,7 @@ export function loadProgress(): ProgressState {
       mistakeIds: Array.isArray(parsed.mistakeIds) ? parsed.mistakeIds : [],
       questionMissCounts: parsed.questionMissCounts ?? {},
       preferKeyboard: Boolean(parsed.preferKeyboard),
+      proficiency: normalizeProficiency(parsed.proficiency),
     };
   } catch {
     return createInitialProgress();
@@ -427,6 +465,7 @@ export function parseImportedProgress(jsonText: string): ProgressState | null {
       mistakeIds: Array.isArray(parsed.mistakeIds) ? parsed.mistakeIds : [],
       questionMissCounts: parsed.questionMissCounts ?? {},
       preferKeyboard: Boolean(parsed.preferKeyboard),
+      proficiency: normalizeProficiency(parsed.proficiency),
     };
   } catch {
     return null;

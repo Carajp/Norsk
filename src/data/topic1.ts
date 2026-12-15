@@ -1,5 +1,5 @@
 import { Topic } from '../types';
-import { enToNo, noToEn, vocab } from './builders';
+import { conversationLesson, enToNo, noToEn, vocab } from './builders';
 import { topic1PronunciationLesson, topic1StoryLesson } from './topic1Extra';
 
 const T = 'topic-1';
@@ -142,5 +142,6 @@ export const topic1: Topic = {
     ]),
     topic1StoryLesson,
     topic1PronunciationLesson,
+    conversationLesson(T, 11),
   ],
 };

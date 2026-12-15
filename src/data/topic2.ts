@@ -1,5 +1,6 @@
 import { Topic } from '../types';
-import { enToNo, noToEn, vocab } from './builders';
+import { conversationLesson, enToNo, noToEn, vocab } from './builders';
+import { topic2PronunciationLesson, topic2StoryLesson } from './topic2Extra';
 
 const T = 'topic-2';
 
@@ -139,5 +140,8 @@ export const topic2: Topic = {
       { no: 'Det begynte å skumre før vi nådde fram.', en: 'It started to get dusk before we arrived.', word: 'å skumre', meaning: 'to grow dusk', wrong: ['to dawn', 'to snow', 'to clear up'], tag: 'verb' },
       { no: 'Neste gang blir vi minst én natt til.', en: 'Next time we will stay at least one more night.', word: 'minst', meaning: 'at least', wrong: ['at most', 'roughly', 'barely'], tag: 'adverb' },
     ]),
+    topic2StoryLesson,
+    topic2PronunciationLesson,
+    conversationLesson(T, 11),
   ],
 };

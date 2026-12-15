@@ -1,5 +1,6 @@
 import { Topic } from '../types';
-import { enToNo, noToEn, vocab } from './builders';
+import { conversationLesson, enToNo, noToEn, vocab } from './builders';
+import { topic3PronunciationLesson, topic3StoryLesson } from './topic3Extra';
 
 const T = 'topic-3';
 
@@ -139,5 +140,8 @@ export const topic3: Topic = {
       { no: 'Hun bestemte seg for å ta et nytt kurs til høsten.', en: 'She decided to take a new course in the autumn.', word: 'til høsten', meaning: 'this coming autumn', wrong: ['last autumn', 'every autumn', 'in spring'], tag: 'time' },
       { no: 'Små skritt hver dag gjør en stor forskjell.', en: 'Small steps every day make a big difference.', word: 'skritt', meaning: 'step', wrong: ['leap', 'pause', 'mistake'], tag: 'noun' },
     ]),
+    topic3StoryLesson,
+    topic3PronunciationLesson,
+    conversationLesson(T, 11),
   ],
 };

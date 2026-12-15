@@ -1,5 +1,6 @@
 import { Topic } from '../types';
-import { enToNo, noToEn, vocab } from './builders';
+import { conversationLesson, enToNo, noToEn, vocab } from './builders';
+import { topic4PronunciationLesson, topic4StoryLesson } from './topic4Extra';
 
 const T = 'topic-4';
 
@@ -139,5 +140,8 @@ export const topic4: Topic = {
       { no: 'En rolig dag hjemme var akkurat det jeg trengte.', en: 'A quiet day at home was just what I needed.', word: 'akkurat', meaning: 'just / exactly', wrong: ['hardly', 'nearly', 'almost'], tag: 'adverb' },
       { no: 'I morgen er jeg sikkert helt frisk igjen.', en: 'Tomorrow I will surely be completely well again.', word: 'frisk', meaning: 'well / healthy', wrong: ['feverish', 'sore', 'sleepy'], tag: 'adjective' },
     ]),
+    topic4StoryLesson,
+    topic4PronunciationLesson,
+    conversationLesson(T, 11),
   ],
 };

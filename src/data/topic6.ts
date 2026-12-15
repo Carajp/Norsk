@@ -1,5 +1,6 @@
 import { Topic } from '../types';
-import { enToNo, noToEn, vocab } from './builders';
+import { conversationLesson, enToNo, noToEn, vocab } from './builders';
+import { topic6PronunciationLesson, topic6StoryLesson } from './topic6Extra';
 
 const T = 'topic-6';
 
@@ -139,5 +140,8 @@ export const topic6: Topic = {
       { no: 'Kort sagt var hele kvelden en stor suksess.', en: 'In short, the whole evening was a great success.', word: 'kort sagt', meaning: 'in short / briefly', wrong: ['in fact', 'in detail', 'in general'], tag: 'phrase' },
       { no: 'Alt i alt har det vært et veldig lærerikt år.', en: 'All in all, it has been a very instructive year.', word: 'alt i alt', meaning: 'all in all', wrong: ['not at all', 'step by step', 'once and for all'], tag: 'phrase' },
     ]),
+    topic6StoryLesson,
+    topic6PronunciationLesson,
+    conversationLesson(T, 11),
   ],
 };

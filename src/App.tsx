@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrowseView, CourseBrowserViews } from './components/CourseBrowserViews';
+import { ConversationSession } from './components/ConversationSession';
 import { CourseNavigator } from './components/CourseNavigator';
 import { LundeHelper } from './components/LundeHelper';
 import {
@@ -37,6 +38,7 @@ import {
 } from './data/course';
 import { loadLastLocation, saveLastLocation } from './store/locationStore';
 import {
+  createInitialProficiencyProfile,
   exportProgressJson,
   freezeStreakToday,
   getEffectiveStreak,
@@ -56,7 +58,10 @@ import {
   Question,
   SessionMode,
   StoryPassage,
+  Topic,
+  TutorMessage,
 } from './types';
+import { updateProficiencyProfile } from './utils/conversationTutor';
 import {
   getSavedClientId,
   isDriveConnectedFlag,
@@ -101,6 +106,10 @@ export function App() {
     mode: SessionMode;
     questions: Question[];
     story?: StoryPassage;
+  } | null>(null);
+  const [activeConversation, setActiveConversation] = useState<{
+    topic: Topic;
+    lessonId: string;
   } | null>(null);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [driveClientId, setDriveClientId] = useState<string>(() => getSavedClientId());
@@ -294,6 +303,12 @@ export function App() {
   const startLesson = (topicId: string, lessonId: string) => {
     const lesson = findLesson(topicId, lessonId);
     if (!lesson) return;
+    if (lesson.kind === 'conversation') {
+      const topic = findTopic(topicId);
+      if (!topic) return;
+      setActiveConversation({ topic, lessonId });
+      return;
+    }
     sessionStartScoreRef.current = latestProgressRef.current.totalScore ?? 0;
     const picked = selectLessonQuestions(lesson, lesson.questionCount ?? 10);
     setActiveSession({
@@ -307,6 +322,73 @@ export function App() {
       story: lesson.story,
     });
   };
+
+  const handleCloseConversation = useCallback(
+    (transcript: TutorMessage[]) => {
+      const closed = activeConversation;
+      setActiveConversation(null);
+      if (!closed) return;
+
+      const userTurnCount = transcript.filter((m) => m.role === 'user').length;
+      if (userTurnCount === 0) return;
+
+      const nowIso = new Date().toISOString();
+      let updatedState: ProgressState | null = null;
+      setProgress((prev) => {
+        const withStreak = recordStreakCompletion(prev);
+        const existing = withStreak.lessons[closed.lessonId];
+        const next: ProgressState = {
+          ...withStreak,
+          updatedAt: nowIso,
+          lessons: {
+            ...withStreak.lessons,
+            [closed.lessonId]: {
+              lastScore: existing?.lastScore ?? null,
+              lastTotal: existing?.lastTotal ?? 0,
+              lastPracticedAt: nowIso,
+              mastered: existing?.mastered ?? false,
+              attempts: (existing?.attempts ?? 0) + 1,
+            },
+          },
+        };
+        updatedState = next;
+        return next;
+      });
+
+      const apiKey = latestSettingsRef.current.geminiApiKey;
+      const currentProficiency =
+        latestProgressRef.current.proficiency ?? createInitialProficiencyProfile();
+
+      // Update lightweight persistent proficiency profile in the background
+      void updateProficiencyProfile(apiKey, currentProficiency, transcript)
+        .then((nextProficiency) => {
+          let stateWithProficiency: ProgressState | null = null;
+          setProgress((prev) => {
+            const next: ProgressState = {
+              ...prev,
+              updatedAt: new Date().toISOString(),
+              proficiency: nextProficiency,
+            };
+            stateWithProficiency = next;
+            return next;
+          });
+          if (driveConnected && driveClientId.trim()) {
+            setTimeout(() => {
+              void runDriveSync(false, stateWithProficiency ?? undefined);
+            }, 80);
+          }
+        })
+        .catch(() => {
+          if (driveConnected && driveClientId.trim()) {
+            setTimeout(() => {
+              void runDriveSync(false, updatedState ?? undefined);
+            }, 80);
+          }
+        });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeConversation, driveConnected, driveClientId]
+  );
 
   const startTopicReview = (topicId: string) => {
     const topic = findTopic(topicId);
@@ -588,6 +670,23 @@ export function App() {
       </div>
     </div>
   ) : null;
+
+  if (activeConversation) {
+    return (
+      <>
+        <ConversationSession
+          topic={activeConversation.topic}
+          lessonId={activeConversation.lessonId}
+          proficiency={progress.proficiency ?? createInitialProficiencyProfile()}
+          geminiApiKey={settings.geminiApiKey}
+          onOpenSettings={openSettingsModal}
+          onClose={handleCloseConversation}
+        />
+        {settingsModalEl}
+        <LundeMomentOverlay moment={activeMoment} onDismiss={dismissMoment} />
+      </>
+    );
+  }
 
   if (activeSession) {
     return (

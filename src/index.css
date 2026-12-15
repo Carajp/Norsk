@@ -1320,6 +1320,80 @@ button.browser-card:hover {
   background: var(--fjord-strong);
 }
 
+/* Conversation with Tutor Featured Lesson Tile */
+.lesson-card--conversation {
+  background: linear-gradient(155deg, #ffffff 0%, #eff8fa 56%, #e7f4ef 100%);
+  border-color: rgba(29, 91, 121, 0.24);
+  position: relative;
+  overflow: hidden;
+}
+
+.lesson-eyebrow--conv {
+  color: var(--fjord);
+}
+
+.lesson-score-pill--conv {
+  background: var(--fjord-soft);
+  color: var(--fjord);
+}
+
+.lesson-conv-showcase {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px 2px;
+  border-radius: var(--radius-md);
+  background: radial-gradient(
+    ellipse at 50% 62%,
+    rgba(220, 239, 247, 0.72) 0%,
+    rgba(222, 242, 232, 0.35) 55%,
+    rgba(255, 255, 255, 0) 80%
+  );
+}
+
+.lesson-card-professor-img {
+  height: 128px;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 14px rgba(23, 43, 56, 0.14));
+  user-select: none;
+  pointer-events: none;
+}
+
+.btn-practise--conv {
+  background: linear-gradient(135deg, var(--fjord) 0%, var(--heather) 100%);
+}
+
+.btn-practise--conv:hover {
+  background: linear-gradient(135deg, var(--fjord-strong) 0%, #246866 100%);
+}
+
+@container lessons (inline-size > 38rem) {
+  .lesson-card--conversation.is-paired-tall {
+    grid-column: 2;
+    grid-row: var(--conv-row-start, 5) / span 2;
+    justify-content: space-between;
+  }
+
+  .lesson-card--conversation.is-paired-tall .lesson-conv-showcase {
+    flex: 1;
+    padding: 12px 16px;
+  }
+
+  .lesson-card--conversation.is-paired-tall .lesson-card-professor-img {
+    height: 205px;
+    max-height: 230px;
+  }
+
+  .lesson-card--conversation.is-wide-feature {
+    grid-column: 1 / -1;
+  }
+
+  .lesson-card--conversation.is-wide-feature .lesson-card-professor-img {
+    height: 175px;
+  }
+}
+
 /* =========================================================
    Modals & Phone Utilities Sheet
    ========================================================= */
@@ -2521,6 +2595,486 @@ button.browser-card:hover {
   .topic-hero-actions {
     width: 100%;
     justify-content: space-between;
+  }
+}
+
+/* =========================================================
+   Conversation with Tutor Session (Professor Lunde)
+   ========================================================= */
+.conv-shell {
+  min-block-size: 100dvh;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top, 0px)) 20px
+    max(24px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.conv-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.conv-topbar-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.conv-topbar-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.conv-level-pill {
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--fjord-soft);
+  color: var(--fjord);
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.conv-stop-audio-btn {
+  min-block-size: 38px;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  background: var(--terracotta-soft);
+  color: var(--terracotta);
+  font-size: 0.86rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.conv-stop-audio-btn:hover {
+  background: #fbd9cf;
+}
+
+.conv-topbar-spacer {
+  width: 72px;
+  flex-shrink: 0;
+}
+
+.conv-card {
+  flex: 1;
+  min-block-size: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.conv-stage {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #f5fbfd 0%, #ebf6f2 100%);
+  border: 1px solid rgba(29, 91, 121, 0.14);
+}
+
+.conv-professor-frame {
+  position: relative;
+  flex-shrink: 0;
+  width: 142px;
+  height: 150px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    circle at 50% 56%,
+    rgba(220, 239, 247, 0.85) 0%,
+    rgba(222, 242, 232, 0.35) 60%,
+    rgba(255, 255, 255, 0) 85%
+  );
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.conv-professor-frame.is-speaking {
+  box-shadow: 0 0 0 4px rgba(29, 91, 121, 0.16), 0 0 0 10px rgba(46, 125, 123, 0.08);
+  animation: convSpeakPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes convSpeakPulse {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.015);
+  }
+}
+
+.conv-professor-img {
+  height: 142px;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 14px rgba(23, 43, 56, 0.14));
+  user-select: none;
+  pointer-events: none;
+}
+
+.conv-stage-copy {
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.conv-eyebrow {
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fjord);
+}
+
+.conv-heading {
+  margin: 2px 0 4px;
+  font-size: 1.48rem;
+  line-height: 1.18;
+  color: var(--ink-primary);
+}
+
+.conv-subheading {
+  margin: 0 0 8px;
+  font-size: 0.96rem;
+  color: var(--ink-secondary);
+}
+
+.conv-stage-tip {
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.conv-stage-tip strong {
+  color: var(--fjord);
+}
+
+.conv-apikey-banner {
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  background: var(--amber-soft);
+  border: 1px solid rgba(184, 113, 25, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.conv-apikey-banner p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--ink-primary);
+}
+
+.conv-word-hint {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.conv-transcript {
+  flex: 1;
+  min-block-size: 220px;
+  max-block-size: 46dvh;
+  overflow-y: auto;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scroll-behavior: smooth;
+}
+
+.conv-bubble {
+  max-width: 88%;
+  padding: 13px 16px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.52;
+}
+
+.conv-bubble--tutor {
+  align-self: flex-start;
+  background: #f2f8fb;
+  border: 1px solid var(--border-soft);
+  border-bottom-left-radius: 6px;
+  color: var(--ink-primary);
+}
+
+.conv-bubble--tutor.is-loading {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.conv-bubble--user {
+  align-self: flex-end;
+  background: linear-gradient(135deg, var(--fjord) 0%, #246c86 100%);
+  color: #ffffff;
+  border-bottom-right-radius: 6px;
+}
+
+.conv-bubble-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.conv-speaker-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.78;
+}
+
+.conv-bubble-audio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.conv-replay-btn {
+  min-block-size: 30px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  color: var(--fjord);
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.conv-replay-btn:hover {
+  background: var(--fjord-soft);
+  border-color: rgba(29, 91, 121, 0.32);
+}
+
+.conv-replay-btn--slow {
+  color: var(--pine);
+}
+
+.conv-replay-btn--slow:hover {
+  background: var(--pine-soft);
+  border-color: rgba(45, 106, 79, 0.32);
+}
+
+.conv-bubble-text {
+  font-size: 1.04rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.conv-closing-banner {
+  align-self: center;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--pine-soft);
+  border: 1px solid rgba(45, 106, 79, 0.28);
+  color: var(--pine);
+  font-size: 0.9rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.conv-close-now-btn {
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--pine);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.conv-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.conv-live-caption {
+  margin: 0;
+}
+
+.conv-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.conv-mic-btn {
+  flex: 1;
+  min-block-size: 52px;
+  font-size: 1.04rem;
+  justify-content: center;
+}
+
+.conv-type-toggle {
+  min-block-size: 52px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-soft);
+  border: 1px solid var(--border-soft);
+  color: var(--ink-secondary);
+  font-size: 0.9rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.conv-type-toggle:hover,
+.conv-type-toggle.is-open {
+  background: var(--fjord-soft);
+  border-color: rgba(29, 91, 121, 0.35);
+  color: var(--fjord);
+}
+
+.conv-type-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.conv-type-textarea {
+  flex: 1;
+  min-block-size: 46px;
+  max-block-size: 128px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.98rem;
+  line-height: 1.4;
+  resize: none;
+  overflow-y: auto;
+}
+
+.conv-type-textarea:focus {
+  outline: none;
+  border-color: var(--fjord);
+  box-shadow: 0 0 0 3px rgba(29, 91, 121, 0.14);
+}
+
+.conv-send-btn {
+  min-inline-size: 46px;
+  min-block-size: 46px;
+  border-radius: 16px;
+  background: var(--fjord);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.conv-send-btn:hover:not(:disabled) {
+  background: var(--fjord-strong);
+}
+
+.conv-send-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+@media (max-width: 680px) {
+  .conv-shell {
+    padding: max(10px, env(safe-area-inset-top, 0px)) 12px
+      max(14px, env(safe-area-inset-bottom, 0px));
+    gap: 10px;
+  }
+
+  .conv-topbar-spacer {
+    display: none;
+  }
+
+  .conv-card {
+    padding: 14px 14px;
+    border-radius: var(--radius-lg);
+    gap: 10px;
+  }
+
+  .conv-stage {
+    gap: 13px;
+    padding: 11px 12px;
+  }
+
+  .conv-professor-frame {
+    width: 96px;
+    height: 104px;
+  }
+
+  .conv-professor-img {
+    height: 98px;
+  }
+
+  .conv-heading {
+    font-size: 1.2rem;
+  }
+
+  .conv-subheading {
+    font-size: 0.88rem;
+    margin-bottom: 4px;
+  }
+
+  .conv-stage-tip {
+    font-size: 0.78rem;
+  }
+
+  .conv-transcript {
+    min-block-size: 180px;
+    max-block-size: 52dvh;
+  }
+
+  .conv-bubble {
+    max-width: 94%;
+    padding: 11px 13px;
+  }
+
+  .conv-bubble-text {
+    font-size: 0.98rem;
+  }
+
+  .conv-mic-btn {
+    min-block-size: 48px;
+    font-size: 0.98rem;
+  }
+
+  .conv-type-toggle {
+    min-block-size: 48px;
+    padding: 0 13px;
   }
 }
 

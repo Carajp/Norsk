@@ -1,4 +1,4 @@
-import { Question } from '../types';
+import { Lesson, Question } from '../types';
 import { shuffleArray } from '../utils/answerCheck';
 
 function tokenizeSentence(sentence: string): string[] {
@@ -120,5 +120,17 @@ export function pronunciation(
     audioText: norskSentence,
     acceptedAnswers: [norskSentence, englishGloss],
     tag,
+  };
+}
+
+export function conversationLesson(topicId: string, number = 11): Lesson {
+  return {
+    id: `${topicId}-l${number}`,
+    topicId,
+    number,
+    kind: 'conversation',
+    title: 'Conversation with Tutor',
+    subtitle: 'Open-ended spoken Norwegian chat with Professor Lunde — talk about anything you like',
+    questions: [],
   };
 }

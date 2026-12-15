@@ -34,12 +34,16 @@ export interface Question {
   tag?: string;
 }
 
+export type LessonKind = 'standard' | 'story' | 'pronunciation' | 'conversation';
+
 export interface Lesson {
   id: string;
   topicId: string;
   number: number;
   title: string;
   subtitle: string;
+  /** Optional lesson format indicator (defaults to 'standard') */
+  kind?: LessonKind;
   /** Number of questions drawn per session (defaults to 10) */
   questionCount?: number;
   /** Optional reading passage presented before questions (Story Time) */
@@ -106,6 +110,18 @@ export interface StreakState {
   gracePendingDate?: string | null; // YYYY-MM-DD when 2-lesson rescue is in progress
 }
 
+export interface ProficiencyProfile {
+  /** Current estimated CEFR band (starts at 'B1', evolves naturally with use) */
+  cefrEstimate: string;
+  /** Concise summary of demonstrated Norwegian level, fluency, and next growth edges */
+  summary: string;
+  /** Total conversation sessions completed */
+  sessionsCount: number;
+  /** Up to 6 compact observations carried forward across conversations */
+  recentNotes: string[];
+  updatedAt: string;
+}
+
 export interface ProgressState {
   version: number;
   updatedAt: string;
@@ -113,9 +129,11 @@ export interface ProgressState {
   streak: StreakState;
   lessons: Record<string, LessonProgress>;
   mistakeIds: string[];
-  /** Counts how many times each question has been missed historically (for smart Topic Review) */
+  /** Counts how many times each question has been missed historically */
   questionMissCounts: Record<string, number>;
   preferKeyboard: boolean;
+  /** Persistent cross-topic learner proficiency profile used by Conversation Tutor */
+  proficiency?: ProficiencyProfile;
 }
 
 export type StalenessStatus = 'new' | 'fresh' | 'due' | 'stale' | 'mastered';

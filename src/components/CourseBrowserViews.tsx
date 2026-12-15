@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Layers,
+  Mic,
   Play,
   Shuffle,
 } from 'lucide-react';
@@ -412,12 +413,86 @@ export const CourseBrowserViews: React.FC<CourseBrowserViewsProps> = ({
                 const staleness = getLessonStaleness(lp);
                 const isMastered = lp?.mastered ?? false;
 
+                if (lesson.kind === 'conversation') {
+                  const totalLessons = activeTopic.lessons.length;
+                  const canPairTall = totalLessons >= 3 && totalLessons % 2 === 1;
+                  const convRowStart = Math.floor((totalLessons - 1) / 2);
+                  const levelCode = progress.proficiency?.cefrEstimate ?? 'B1';
+
+                  return (
+                    <article
+                      key={lesson.id}
+                      className={`lesson-card lesson-card--conversation${
+                        canPairTall ? ' is-paired-tall' : ' is-wide-feature'
+                      }`}
+                      style={
+                        canPairTall
+                          ? ({ '--conv-row-start': convRowStart } as React.CSSProperties)
+                          : undefined
+                      }
+                    >
+                      <div className="lesson-card-head">
+                        <div className="lesson-card-titles">
+                          <div className="lesson-eyebrow lesson-eyebrow--conv">
+                            Lesson {lesson.number} · Open Spoken Chat
+                          </div>
+                          <h3 className="lesson-title">{lesson.title}</h3>
+                          <p className="lesson-subtitle">{lesson.subtitle}</p>
+                        </div>
+
+                        <div
+                          className="lesson-score-pill lesson-score-pill--conv"
+                          aria-label="Current Tutor level"
+                          title="Professor Lunde adapts gradually to your Norwegian level"
+                        >
+                          {levelCode}
+                        </div>
+                      </div>
+
+                      <div className="lesson-conv-showcase">
+                        <img
+                          src="./puffins/puffin-professor.png"
+                          alt="Professor Lunde, your Norwegian conversation partner"
+                          className="lesson-card-professor-img"
+                          draggable={false}
+                        />
+                      </div>
+
+                      <div className="lesson-card-foot">
+                        <span className={`staleness-pill staleness-pill--${staleness.status}`}>
+                          {lp?.attempts
+                            ? `${staleness.label} · ${lp.attempts}×`
+                            : 'Open conversation'}
+                        </span>
+
+                        <div className="lesson-card-buttons">
+                          <button
+                            type="button"
+                            onClick={() => onStartLesson(activeTopic.id, lesson.id)}
+                            className="btn-practise btn-practise--conv"
+                          >
+                            <Mic size={16} aria-hidden="true" />
+                            <span>Start Chat</span>
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                }
+
+                const eyebrowMeta =
+                  lesson.kind === 'story'
+                    ? `Story · Pool of ${lesson.questions.length}`
+                    : lesson.kind === 'pronunciation'
+                      ? `Speaking · Pool of ${lesson.questions.length}`
+                      : `Pool of ${lesson.questions.length}`;
+
                 return (
                   <article key={lesson.id} className="lesson-card">
                     <div className="lesson-card-head">
                       <div className="lesson-card-titles">
                         <div className="lesson-eyebrow">
-                          Lesson {lesson.number} · Pool of {lesson.questions.length}
+                          Lesson {lesson.number} · {eyebrowMeta}
                         </div>
                         <h3 className="lesson-title">{lesson.title}</h3>
                         <p className="lesson-subtitle">{lesson.subtitle}</p>

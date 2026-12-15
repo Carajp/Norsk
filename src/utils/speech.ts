@@ -19,12 +19,23 @@ function findNorwegianVoice(): SpeechSynthesisVoice | null {
   if (!voices.length) return cachedVoice;
 
   voicesLoaded = true;
-  const exactNb = voices.find((v) => v.lang.toLowerCase() === 'nb-no');
-  const anyNo = voices.find((v) => {
+  const nbVoices = voices.filter((v) => v.lang.toLowerCase() === 'nb-no');
+  const anyNoVoices = voices.filter((v) => {
     const lang = v.lang.toLowerCase();
     return lang.startsWith('nb') || lang.startsWith('no') || lang.startsWith('nn');
   });
-  cachedVoice = exactNb ?? anyNo ?? null;
+  const pool = nbVoices.length > 0 ? nbVoices : anyNoVoices;
+
+  // Prefer the existing female Norwegian voice when multiple system voices exist
+  const femaleHint = /\b(nora|ingrid|pernille|iselin|liv|astrid|silje|female|woman)\b/i;
+  const maleHint = /\b(finn|henrik|ole|anders|male|man)\b/i;
+  const preferredFemale =
+    pool.find((v) => femaleHint.test(v.name)) ??
+    pool.find((v) => !maleHint.test(v.name)) ??
+    pool[0] ??
+    null;
+
+  cachedVoice = preferredFemale;
   return cachedVoice;
 }
 
@@ -67,6 +78,7 @@ export function stopSpeech(): void {
 
 function splitIntoSpeechChunks(text: string, maxLen = 175): string[] {
   const sentences = text
+    .replace(/[*_`#]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .split(/(?<=[.!?])\s+/)

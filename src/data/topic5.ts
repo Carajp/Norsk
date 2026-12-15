@@ -1,5 +1,6 @@
 import { Topic } from '../types';
-import { enToNo, noToEn, vocab } from './builders';
+import { conversationLesson, enToNo, noToEn, vocab } from './builders';
+import { topic5PronunciationLesson, topic5StoryLesson } from './topic5Extra';
 
 const T = 'topic-5';
 
@@ -139,5 +140,8 @@ export const topic5: Topic = {
       { no: 'Helgen gikk altfor fort, som vanlig.', en: 'The weekend went far too fast, as usual.', word: 'som vanlig', meaning: 'as usual', wrong: ['for once', 'by surprise', 'in advance'], tag: 'phrase' },
       { no: 'God helg, og kos deg masse!', en: 'Have a lovely weekend, and enjoy yourself!', word: 'god helg', meaning: 'have a good weekend', wrong: ['safe travels', 'sleep tight', 'see you tomorrow'], tag: 'phrase' },
     ]),
+    topic5StoryLesson,
+    topic5PronunciationLesson,
+    conversationLesson(T, 11),
   ],
 };
