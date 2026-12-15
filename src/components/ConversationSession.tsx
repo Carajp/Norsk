@@ -19,6 +19,7 @@ import {
   getFallbackGoodbye,
   getSpeechRateForProficiency,
   isGoodbyeUtterance,
+  lookupConversationWordHint,
 } from '../utils/conversationTutor';
 import {
   isSpeechSupported,
@@ -64,6 +65,7 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
     key: string;
     word: string;
     translation: string | null;
+    loading?: boolean;
   } | null>(null);
 
   const transcriptEndRef = useRef<HTMLDivElement>(null);
@@ -71,6 +73,7 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
   const closeTimerRef = useRef<number | null>(null);
   const messagesRef = useRef<TutorMessage[]>(messages);
   messagesRef.current = messages;
+  const activeTappedKeyRef = useRef<string | null>(null);
   const hasClosedRef = useRef(false);
   const isMountedRef = useRef(true);
   const typeInputRef = useRef<HTMLTextAreaElement>(null);
@@ -288,18 +291,34 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
     setMicError(null);
   };
 
-  const handleWordClick = (key: string, rawWord: string) => {
+  const handleWordClick = (key: string, rawWord: string, sentenceContext: string) => {
     if (tappedWord?.key === key) {
+      activeTappedKeyRef.current = null;
       setTappedWord(null);
       return;
     }
-    const cleanWord = rawWord.replace(/^[«"'.,!?;:()—–…-]+|[»"'.,!?;:()—–…-]+$/g, '');
-    const translation = lookupNorwegianWord(rawWord);
-    setTappedWord({ key, word: cleanWord || rawWord, translation });
+    const cleanWord = rawWord.replace(
+      /^[«"'“”‘’*.,!?;:()—–…-]+|[»"'“”‘’*.,!?;:()—–…-]+$/g,
+      ''
+    );
+    activeTappedKeyRef.current = key;
     if (cleanWord) {
       setIsSpeaking(false);
       speakNorwegian(cleanWord, 0.9);
     }
+
+    const localTranslation = lookupNorwegianWord(rawWord);
+    if (localTranslation || !hasApiKey || !cleanWord) {
+      setTappedWord({ key, word: cleanWord || rawWord, translation: localTranslation });
+      return;
+    }
+
+    // Word isn't in the static Stage 1 glossary: fetch a quick contextual meaning via Gemini
+    setTappedWord({ key, word: cleanWord, translation: null, loading: true });
+    void lookupConversationWordHint(geminiApiKey, cleanWord, sentenceContext).then((hint) => {
+      if (!isMountedRef.current || activeTappedKeyRef.current !== key) return;
+      setTappedWord({ key, word: cleanWord, translation: hint, loading: false });
+    });
   };
 
   return (
@@ -390,11 +409,16 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
             <strong style={{ color: 'var(--ink-primary)' }}>{tappedWord.word}</strong>
             <span style={{ color: 'var(--ink-secondary)' }}>→</span>
             <span style={{ fontWeight: 700, color: 'var(--fjord)' }}>
-              {tappedWord.translation ?? 'No quick hint for this form'}
+              {tappedWord.loading
+                ? 'Looking up…'
+                : (tappedWord.translation ?? 'Could not look up this word right now')}
             </span>
             <button
               type="button"
-              onClick={() => setTappedWord(null)}
+              onClick={() => {
+                activeTappedKeyRef.current = null;
+                setTappedWord(null);
+              }}
               aria-label="Close word translation"
               style={{ padding: 2, color: 'var(--ink-muted)' }}
             >
@@ -456,7 +480,7 @@ export const ConversationSession: React.FC<ConversationSessionProps> = ({
                           <React.Fragment key={key}>
                             <button
                               type="button"
-                              onClick={() => handleWordClick(key, tok)}
+                              onClick={() => handleWordClick(key, tok, msg.text)}
                               className={`norsk-word-btn ${tappedWord?.key === key ? 'active' : ''}`}
                               title="Tap to see meaning"
                             >

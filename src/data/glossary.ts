@@ -1828,13 +1828,13 @@ const GLOSSARY: Record<string, string> = {
 export function lookupNorwegianWord(rawToken: string): string | null {
   const cleaned = rawToken
     .toLowerCase()
-    .replace(/^[«"'.,!?;:()—–…-]+|[»"'.,!?;:()—–…-]+$/g, '');
+    .replace(/^[«"'“”‘’*.,!?;:()—–…-]+|[»"'“”‘’*.,!?;:()—–…-]+$/g, '');
   if (!cleaned) return null;
   if (GLOSSARY[cleaned]) return GLOSSARY[cleaned];
 
-  // Try stripping simple definite suffixes (-en, -et, -a) as a helpful fallback
-  for (const suffix of ['en', 'et', 'a']) {
-    if (cleaned.length > 4 && cleaned.endsWith(suffix)) {
+  // Try stripping simple definite/plural suffixes as a helpful fallback
+  for (const suffix of ['ene', 'en', 'et', 'a']) {
+    if (cleaned.length > suffix.length + 2 && cleaned.endsWith(suffix)) {
       const stem = cleaned.slice(0, -suffix.length);
       if (GLOSSARY[stem]) return GLOSSARY[stem];
     }

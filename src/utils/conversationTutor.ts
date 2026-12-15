@@ -312,3 +312,46 @@ export async function updateProficiencyProfile(
     return baseUpdated;
   }
 }
+
+const wordHintCache = new Map<string, string>();
+
+/**
+ * Looks up an in-context British English gloss for any Norwegian word spoken by
+ * Professor Lunde that isn't already in the static Stage 1 glossary.
+ */
+export async function lookupConversationWordHint(
+  apiKey: string,
+  word: string,
+  sentenceContext: string
+): Promise<string | null> {
+  const cleanWord = word.trim();
+  if (!cleanWord || !apiKey.trim()) return null;
+
+  const cacheKey = `${cleanWord.toLowerCase()}||${sentenceContext.trim().toLowerCase()}`;
+  const cached = wordHintCache.get(cacheKey);
+  if (cached) return cached;
+
+  const systemText =
+    'You are a concise Norwegian Bokmål to British English dictionary. Reply ONLY with a short British English meaning (1 to 6 words) for the requested Norwegian word in the given sentence context. Include a brief grammar note only if helpful (e.g. "past tense of …"). No quotes, no markdown, no full sentences.';
+
+  const prompt = `Word: "${cleanWord}"\nSentence: "${sentenceContext}"\nBritish English meaning:`;
+
+  try {
+    const raw = await callGemini(
+      apiKey,
+      systemText,
+      [{ role: 'user', parts: [{ text: prompt }] }],
+      0.1,
+      120
+    );
+    const cleaned = raw
+      .replace(/^["'«»*]+|["'«»*]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned) return null;
+    wordHintCache.set(cacheKey, cleaned);
+    return cleaned;
+  } catch {
+    return null;
+  }
+}
