@@ -24,10 +24,10 @@ function buildLesson(
   const L = `${T}-l${num}`;
   const questions = [
     ...items.map((it, i) =>
-      noToEn(`${L}-ne-${i + 1}`, T, L, it.no, it.en, it.extraEn ?? [], it.distEn ?? ['seldom', 'indeed', 'anyway', 'unless'], it.tag)
+      noToEn(`${L}-ne-${i + 1}`, T, L, it.no, it.en, it.extraEn ?? [], it.distEn, it.tag)
     ),
     ...items.map((it, i) =>
-      enToNo(`${L}-en-${i + 1}`, T, L, it.en, it.no, it.extraNo ?? [], it.distNo ?? ['sjelden', 'faktisk', 'uansett', 'med mindre'], it.tag)
+      enToNo(`${L}-en-${i + 1}`, T, L, it.en, it.no, it.extraNo ?? [], it.distNo, it.tag)
     ),
     ...items.map((it, i) =>
       vocab(`${L}-vb-${i + 1}`, T, L, `What does «${it.word}» mean?`, it.word, it.meaning, it.wrong, it.tag)
@@ -46,7 +46,7 @@ export const topic6: Topic = {
   lessons: [
     buildLesson(1, 'Word Order & V2 Rule', 'Inversion after time/place, and placing ikke naturally', [
       { no: 'I går kveld leste jeg en spennende artikkel.', en: 'Yesterday evening I read an interesting article.', word: 'V2-regelen', meaning: 'verb always in 2nd position in main clauses', wrong: ['verb always at the end', 'subject always first', 'no inversion after time'], tag: 'grammar' },
-      { no: 'Dessverre kunne jeg ikke komme i møtet.', en: 'Unfortunately, I could not come to the meeting.', word: 'dessverre', meaning: 'unfortunately', wrong: ['fortunately', 'obviously', 'suddenly'], tag: 'adverb' },
+      { no: 'Dessverre kunne jeg ikke komme på møtet.', en: 'Unfortunately, I could not come to the meeting.', word: 'dessverre', meaning: 'unfortunately', wrong: ['fortunately', 'obviously', 'suddenly'], tag: 'adverb' },
       { no: 'Hvis du ikke rekker bussen, kan jeg kjøre deg.', en: 'If you do not catch the bus, I can drive you.', word: 'hvis du ikke', meaning: 'if you do not (subclause: ikke before verb)', wrong: ['if you always', 'because you', 'until you'], tag: 'grammar' },
       { no: 'Derfor bestemte vi oss for å vente litt lenger.', en: 'Therefore we decided to wait a little longer.', word: 'derfor bestemte vi', meaning: 'therefore we decided (inversion)', wrong: ['we therefore', 'however we', 'although we'], tag: 'grammar' },
       { no: 'Hun sier at hun sjelden drikker kaffe etter lunsj.', en: 'She says that she seldom drinks coffee after lunch.', word: 'sjelden', meaning: 'seldom / rarely', wrong: ['often', 'usually', 'constantly'], tag: 'adverb' },

@@ -24,10 +24,10 @@ function buildLesson(
   const L = `${T}-l${num}`;
   const questions = [
     ...items.map((it, i) =>
-      noToEn(`${L}-ne-${i + 1}`, T, L, it.no, it.en, it.extraEn ?? [], it.distEn ?? ['often', 'already', 'quite', 'rather'], it.tag)
+      noToEn(`${L}-ne-${i + 1}`, T, L, it.no, it.en, it.extraEn ?? [], it.distEn, it.tag)
     ),
     ...items.map((it, i) =>
-      enToNo(`${L}-en-${i + 1}`, T, L, it.en, it.no, it.extraNo ?? [], it.distNo ?? ['ofte', 'allerede', 'ganske', 'heller'], it.tag)
+      enToNo(`${L}-en-${i + 1}`, T, L, it.en, it.no, it.extraNo ?? [], it.distNo, it.tag)
     ),
     ...items.map((it, i) =>
       vocab(`${L}-vb-${i + 1}`, T, L, `What does «${it.word}» mean?`, it.word, it.meaning, it.wrong, it.tag)
@@ -89,7 +89,7 @@ export const topic1: Topic = {
       { no: 'Endelig titter sola fram bak skyene.', en: 'At last the sun is peeking out from behind the clouds.', word: 'å titte fram', meaning: 'to peek out', wrong: ['to disappear', 'to freeze over', 'to pour down'], tag: 'verb' },
       { no: 'Det finnes ikke dårlig vær, bare dårlige klær.', en: 'There is no such thing as bad weather, only bad clothing.', word: 'klær', meaning: 'clothes / clothing', wrong: ['umbrellas', 'forecasts', 'boots'], tag: 'saying' },
       { no: 'Snøen begynte å smelte så fort sola kom fram.', en: 'The snow started to melt as soon as the sun came out.', word: 'å smelte', meaning: 'to melt', wrong: ['to freeze', 'to drift', 'to hail'], tag: 'verb' },
-      { no: 'Vi fikk en skikkelig tordenstorm i går natt.', en: 'We had a proper thunderstorm last night.', word: 'tordenstorm', meaning: 'thunderstorm', wrong: ['blizzard', 'rainbow', 'frost'], tag: 'noun' },
+      { no: 'Vi fikk en skikkelig tordenstorm i natt.', en: 'We had a proper thunderstorm last night.', word: 'tordenstorm', meaning: 'thunderstorm', wrong: ['blizzard', 'rainbow', 'frost'], tag: 'noun' },
       { no: 'Lufta føles frisk og kjølig etter regnet.', en: 'The air feels fresh and cool after the rain.', word: 'kjølig', meaning: 'cool / chilly', wrong: ['stuffy', 'boiling', 'damp'], tag: 'adjective' },
     ]),
     buildLesson(5, 'Food, Tea & Cafés', 'Recipes, biscuits, splitting the bill, and flavours', [

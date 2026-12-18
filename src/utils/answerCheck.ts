@@ -46,6 +46,13 @@ const CONTRACTIONS: Array<[RegExp, string]> = [
 ];
 
 const ENGLISH_SYNONYMS: Array<[RegExp, string]> = [
+  [/\bhave got to\b/g, 'must'],
+  [/\bhas got to\b/g, 'must'],
+  [/\bhave to\b/g, 'must'],
+  [/\bhas to\b/g, 'must'],
+  [/\bgot to\b/g, 'must'],
+  [/\bneed to\b/g, 'must'],
+  [/\bneeds to\b/g, 'must'],
   [/\ba bit of\b/g, 'a little'],
   [/\ba bit\b/g, 'a little'],
   [/\baround\b/g, 'round'],
@@ -297,6 +304,32 @@ const NORSK_SPOKEN_EQUIVALENTS: Array<[RegExp, string]> = [
   [/\bkassa\b/g, 'kassen'],
   [/\bpostkassa\b/g, 'postkassen'],
   [/\bvekkerklokka\b/g, 'vekkerklokken'],
+  [/\bdøra\b/g, 'døren'],
+  [/\bhytta\b/g, 'hytten'],
+  [/\bavisa\b/g, 'avisen'],
+  [/\bveska\b/g, 'vesken'],
+  [/\bskjorta\b/g, 'skjorten'],
+  [/\bbuksa\b/g, 'buksen'],
+  [/\blampa\b/g, 'lampen'],
+  [/\bsenga\b/g, 'sengen'],
+  [/\btrappa\b/g, 'trappen'],
+  [/\bgata\b/g, 'gaten'],
+  [/\bbrua\b/g, 'bruen'],
+  [/\bjenta\b/g, 'jenten'],
+  [/\bkona\b/g, 'konen'],
+  [/\btida\b/g, 'tiden'],
+  [/\buka\b/g, 'uken'],
+  [/\bnatta\b/g, 'natten'],
+  [/\bhelga\b/g, 'helgen'],
+  [/\bdama\b/g, 'damen'],
+  [/\bsida\b/g, 'siden'],
+  [/\bei\b/g, 'en'],
+  [/\bmi\b/g, 'min'],
+  [/\bdi\b/g, 'din'],
+  [/\bsi\b/g, 'sin'],
+  [/\bfram\b/g, 'frem'],
+  [/\bsju\b/g, 'syv'],
+  [/\btjue\b/g, 'tyve'],
   [/\bfor\s+å\b/g, 'for å'],
   [/\b1\b/g, 'en'],
   [/\b2\b/g, 'to'],
@@ -309,6 +342,134 @@ const NORSK_SPOKEN_EQUIVALENTS: Array<[RegExp, string]> = [
   [/\b9:30\b/g, 'halv ti'],
   [/\b09:30\b/g, 'halv ti'],
 ];
+
+const NORWEGIAN_MOVABLE_ADVERBIALS = [
+  'i går ettermiddag',
+  'i går kveld',
+  'i går morges',
+  'i morgen kveld',
+  'i morgen tidlig',
+  'av og til',
+  'ærlig talt',
+  'til slutt',
+  'forrige uke',
+  'neste sommer',
+  'neste uke',
+  'neste år',
+  'i ettermiddag',
+  'i formiddag',
+  'i morgen',
+  'i morges',
+  'i helgen',
+  'i kveld',
+  'i går',
+  'i dag',
+  'i natt',
+  'i fjor',
+  'i år',
+  'hver morgen',
+  'hver dag',
+  'på lørdag',
+  'på søndag',
+  'på mandag',
+  'sannsynligvis',
+  'selvfølgelig',
+  'naturligvis',
+  'vanligvis',
+  'heldigvis',
+  'dessverre',
+  'plutselig',
+  'egentlig',
+  'etterpå',
+  'kanskje',
+  'faktisk',
+  'likevel',
+  'uansett',
+  'endelig',
+  'senere',
+  'sjelden',
+  'alltid',
+  'iblant',
+  'trolig',
+  'ofte',
+  'snart',
+  'nå',
+];
+
+function normalizeNorwegian(text: string): string {
+  let s = normalizeAnswer(text);
+  for (const [pattern, replacement] of NORSK_SPOKEN_EQUIVALENTS) {
+    s = s.replace(pattern, replacement);
+  }
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function stripNorwegianMovableAdverbials(text: string): {
+  core: string;
+  adverbials: string[];
+  hadLeadingAdv: boolean;
+} {
+  let core = text;
+  const found: string[] = [];
+  let hadLeadingAdv = false;
+
+  for (const adv of NORWEGIAN_MOVABLE_ADVERBIALS) {
+    const escaped = adv.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const leadingRe = new RegExp(`^${escaped}\\b`);
+    if (leadingRe.test(core)) {
+      hadLeadingAdv = true;
+    }
+    const re = new RegExp(`\\b${escaped}\\b`, 'g');
+    if (re.test(core)) {
+      found.push(adv);
+      core = core.replace(re, ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+
+  return { core, adverbials: found.sort(), hadLeadingAdv };
+}
+
+function matchesWithV2Swap(verbFirstCore: string, subjectFirstCore: string): boolean {
+  const vTokens = verbFirstCore.split(' ').filter(Boolean);
+  const sTokens = subjectFirstCore.split(' ').filter(Boolean);
+  if (vTokens.length !== sTokens.length || vTokens.length < 2) return false;
+
+  const verb = vTokens[0];
+  for (const subjLen of [1, 2]) {
+    if (vTokens.length <= subjLen) continue;
+    const candidate = [
+      ...vTokens.slice(1, 1 + subjLen),
+      verb,
+      ...vTokens.slice(1 + subjLen),
+    ];
+    if (candidate.every((tok, idx) => tok === sTokens[idx])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isNorwegianAnswerEquivalent(userInput: string, accepted: string): boolean {
+  const userNo = normalizeNorwegian(userInput);
+  const accNo = normalizeNorwegian(accepted);
+  if (!userNo || !accNo) return false;
+  if (userNo === accNo) return true;
+
+  const userStripped = stripNorwegianMovableAdverbials(userNo);
+  const accStripped = stripNorwegianMovableAdverbials(accNo);
+
+  if (userStripped.adverbials.join('|') !== accStripped.adverbials.join('|')) {
+    return false;
+  }
+
+  if (userStripped.hadLeadingAdv === accStripped.hadLeadingAdv) {
+    return userStripped.core === accStripped.core;
+  }
+
+  return userStripped.hadLeadingAdv
+    ? matchesWithV2Swap(userStripped.core, accStripped.core)
+    : matchesWithV2Swap(accStripped.core, userStripped.core);
+}
 
 function normalizeSpokenNorwegian(text: string): string {
   let s = normalizeAnswer(text);
@@ -490,6 +651,11 @@ export function isAnswerCorrect(
         accStripped.adverbials.join('|') === userStripped.adverbials.join('|')
       );
     });
+  }
+
+  // For English -> Norwegian, allow Bokmål -a/-en variants and V2 / movable adverbials
+  if (questionType === 'en-to-no') {
+    return acceptedAnswers.some((accepted) => isNorwegianAnswerEquivalent(userInput, accepted));
   }
 
   return false;

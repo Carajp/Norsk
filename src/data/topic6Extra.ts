@@ -160,7 +160,7 @@ export const topic6PronunciationLesson: Lesson = {
   questionCount: 10,
   questions: [
     pronunciation(`${L10}-pr-1`, T, L10, 'I går kveld leste jeg en spennende artikkel.', 'Yesterday evening I read an interesting article.', 'v2'),
-    pronunciation(`${L10}-pr-2`, T, L10, 'Dessverre kunne jeg ikke komme i møtet.', 'Unfortunately, I could not come to the meeting.', 'v2'),
+    pronunciation(`${L10}-pr-2`, T, L10, 'Dessverre kunne jeg ikke komme på møtet.', 'Unfortunately, I could not come to the meeting.', 'v2'),
     pronunciation(`${L10}-pr-3`, T, L10, 'Hvis du ikke rekker bussen, kan jeg kjøre deg.', 'If you do not catch the bus, I can drive you.', 'v2'),
     pronunciation(`${L10}-pr-4`, T, L10, 'Vanligvis tar jeg toget, men i dag sykler jeg.', 'Usually I take the train, but today I am cycling.', 'v2'),
     pronunciation(`${L10}-pr-5`, T, L10, 'Det visste du jo fra før!', 'You knew that already, after all!', 'particles'),

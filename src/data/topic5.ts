@@ -24,10 +24,10 @@ function buildLesson(
   const L = `${T}-l${num}`;
   const questions = [
     ...items.map((it, i) =>
-      noToEn(`${L}-ne-${i + 1}`, T, L, it.no, it.en, it.extraEn ?? [], it.distEn ?? ['always', 'quite', 'simply', 'though'], it.tag)
+      noToEn(`${L}-ne-${i + 1}`, T, L, it.no, it.en, it.extraEn ?? [], it.distEn, it.tag)
     ),
     ...items.map((it, i) =>
-      enToNo(`${L}-en-${i + 1}`, T, L, it.en, it.no, it.extraNo ?? [], it.distNo ?? ['alltid', 'ganske', 'bare', 'skjønt'], it.tag)
+      enToNo(`${L}-en-${i + 1}`, T, L, it.en, it.no, it.extraNo ?? [], it.distNo, it.tag)
     ),
     ...items.map((it, i) =>
       vocab(`${L}-vb-${i + 1}`, T, L, `What does «${it.word}» mean?`, it.word, it.meaning, it.wrong, it.tag)
