@@ -2,6 +2,7 @@ export type QuestionType =
   | 'no-to-en'
   | 'en-to-no'
   | 'vocab-match'
+  | 'match-pairs'
   | 'story-qa'
   | 'pronunciation';
 
@@ -23,6 +24,8 @@ export interface Question {
   wordBank?: string[];
   /** 4 options for vocab-match */
   choices?: string[];
+  /** Word/phrase pairs for match-pairs */
+  matchPairs?: Array<{ no: string; en: string }>;
   /**
    * Loose comprehension keyword groups for story-qa:
    * Outer array = alternative valid answer patterns (OR).

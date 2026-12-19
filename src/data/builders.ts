@@ -10,12 +10,38 @@ const NORWEGIAN_PROPER_NOUNS = new Set([
   'Nord-Norge',
   'Norge',
   'Oslo',
+  'Oslomarka',
   'Sogn',
   'Spania',
   'Trondheim',
   'Vestlandet',
+  'Torshov',
   'TV',
   'B',
+  'BankID',
+  'Wi-Fi',
+  'Instagram',
+  'WhatsApp',
+  'Bluetooth',
+  'PDF',
+  'IP',
+  'DNS',
+  'PIN',
+  'KI',
+  'SMS',
+  '4K',
+  'Post',
+  'Butikk',
+  'England',
+  'AvtaleGiro',
+  'KID',
+  'eFaktura',
+  'Røde',
+  'Kors',
+  'Knut',
+  'Thomas',
+  'Reidar',
+  'IT',
 ]);
 
 const ENGLISH_PROPER_NOUNS = new Set([
@@ -25,11 +51,13 @@ const ENGLISH_PROPER_NOUNS = new Set([
   "I've",
   "I'd",
   'Bergen',
+  'British',
   'Christmas',
   'Copenhagen',
   'December',
   'Drammen',
   'Easter',
+  'England',
   'English',
   'Friday',
   'GP',
@@ -44,6 +72,7 @@ const ENGLISH_PROPER_NOUNS = new Set([
   'Norwegians',
   'October',
   'Oslo',
+  'Oslomarka',
   'Saturday',
   'Saturdays',
   'Sogn',
@@ -57,11 +86,53 @@ const ENGLISH_PROPER_NOUNS = new Set([
   'Western',
   'Year',
   'B',
+  'Wi-Fi',
+  'BankID',
+  'WhatsApp',
+  'Instagram',
+  'Bluetooth',
+  'PDF',
+  'IP',
+  'DNS',
+  'PIN',
+  'AI',
+  'SMS',
+  '4K',
+  'Phillips',
+  'Vipps',
+  'Red',
+  'Cross',
+  'TV',
+  'Torshov',
+  'AvtaleGiro',
+  'IT',
 ]);
 
 function formatBankToken(token: string, properNouns: Set<string>): string {
-  if (properNouns.has(token) || /^[A-ZÆØÅ]{2,}$/.test(token)) {
+  if (
+    properNouns.has(token) ||
+    (/^[A-ZÆØÅ0-9]{2,}$/.test(token) && /[A-ZÆØÅ]/.test(token)) ||
+    /[a-zæøå][A-ZÆØÅ]/.test(token)
+  ) {
     return token;
+  }
+  if (token.includes('-')) {
+    const parts = token.split('-');
+    // Handle multi-part known prefixes like "Wi-Fi-signalet"
+    if (parts.length >= 3) {
+      const twoPartPrefix = `${parts[0]}-${parts[1]}`;
+      if (properNouns.has(twoPartPrefix)) {
+        return `${twoPartPrefix}-${parts.slice(2).map((p) => p.toLowerCase()).join('-')}`;
+      }
+    }
+    const first = parts[0];
+    if (
+      properNouns.has(first) ||
+      (/^[A-ZÆØÅ0-9]{2,}$/.test(first) && /[A-ZÆØÅ]/.test(first)) ||
+      /[a-zæøå][A-ZÆØÅ]/.test(first)
+    ) {
+      return `${first}-${parts.slice(1).map((p) => p.toLowerCase()).join('-')}`;
+    }
   }
   return token.toLowerCase();
 }
@@ -202,6 +273,36 @@ const NO_CONFUSION_PAIRS: Record<string, string[]> = {
   tror: ['trodde', 'tro'],
   bodde: ['bor', 'bo'],
   bor: ['bodde', 'bo'],
+  slå: ['slo', 'slår'],
+  slo: ['slå', 'slår'],
+  legge: ['la', 'legger'],
+  la: ['legge', 'legger'],
+  sende: ['sendte', 'sender'],
+  bruke: ['brukte', 'bruker'],
+  brukte: ['bruker', 'bruke'],
+  sette: ['satte', 'setter'],
+  satte: ['setter', 'sette'],
+  koble: ['koblet', 'kobler'],
+  koblet: ['kobler', 'koble'],
+  lagre: ['lagret', 'lagrer'],
+  lagret: ['lagrer', 'lagre'],
+  laste: ['lastet', 'laster'],
+  lastet: ['laster', 'laste'],
+  vaske: ['vasket', 'vasker'],
+  vasket: ['vasker', 'vaske'],
+  rydde: ['ryddet', 'rydder'],
+  ryddet: ['rydder', 'rydde'],
+  kaste: ['kastet', 'kaster'],
+  kastet: ['kaster', 'kaste'],
+  hente: ['hentet', 'henter'],
+  hentet: ['henter', 'hente'],
+  betale: ['betalte', 'betaler'],
+  bestille: ['bestilte', 'bestiller'],
+  bestilte: ['bestiller', 'bestille'],
+  slette: ['slettet', 'sletter'],
+  slettet: ['sletter', 'slette'],
+  skru: ['skrudde', 'skrur'],
+  skrudde: ['skrur', 'skru'],
 };
 
 const NO_FALLBACK_POOL = [
@@ -424,6 +525,26 @@ export function vocab(
     audioText,
     acceptedAnswers: [correct],
     choices: shuffleArray([correct, ...wrongChoices]),
+    tag,
+  };
+}
+
+export function matchPairs(
+  id: string,
+  topicId: string,
+  lessonId: string,
+  pairs: Array<[string, string]>,
+  tag = 'match'
+): Question {
+  return {
+    id,
+    topicId,
+    lessonId,
+    type: 'match-pairs',
+    prompt: 'Match each Norwegian word or phrase with its English meaning.',
+    audioText: '',
+    acceptedAnswers: [pairs.map(([no, en]) => `${no} = ${en}`).join(' · ')],
+    matchPairs: pairs.map(([no, en]) => ({ no, en })),
     tag,
   };
 }

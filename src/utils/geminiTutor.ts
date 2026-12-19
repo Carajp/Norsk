@@ -16,11 +16,13 @@ function buildSystemPrompt(ctx: TutorContext): string {
       ? 'Norwegian Bokmål -> British English translation'
       : ctx.question.type === 'en-to-no'
         ? 'British English -> Norwegian Bokmål translation'
-        : ctx.question.type === 'story-qa'
-          ? 'Norwegian Bokmål reading comprehension (question in Norwegian, answer in English)'
-          : ctx.question.type === 'pronunciation'
-            ? 'Norwegian Bokmål spoken pronunciation practice (goal: clearly intelligible spoken Norwegian, not native accent)'
-            : 'Norwegian Bokmål vocabulary recognition';
+        : ctx.question.type === 'match-pairs'
+          ? 'Norwegian Bokmål <-> British English vocabulary pair matching (8 pairs)'
+          : ctx.question.type === 'story-qa'
+            ? 'Norwegian Bokmål reading comprehension (question in Norwegian, answer in English)'
+            : ctx.question.type === 'pronunciation'
+              ? 'Norwegian Bokmål spoken pronunciation practice (goal: clearly intelligible spoken Norwegian, not native accent)'
+              : 'Norwegian Bokmål vocabulary recognition';
 
   return [
     'You are Lunde, a Norwegian Bokmål tutor for Caroline, a mature adult learner who is well past beginner level.',

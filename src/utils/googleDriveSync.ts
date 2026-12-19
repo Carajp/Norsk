@@ -46,6 +46,7 @@ declare global {
 let accessToken: string | null = null;
 let tokenExpiresAt = 0;
 let gsiPromise: Promise<void> | null = null;
+let pendingFolderIdPromise: Promise<string | null> | null = null;
 
 export function getSavedClientId(): string {
   try {
@@ -153,34 +154,44 @@ export async function ensureAccessToken(
 }
 
 async function findOrCreateAppFolderId(token: string): Promise<string | null> {
-  const q = encodeURIComponent(
-    `name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
-  );
-  const searchRes = await fetch(
-    `https://www.googleapis.com/drive/v3/files?spaces=drive&fields=files(id,name)&q=${q}`,
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
-  if (searchRes.ok) {
-    const data = (await searchRes.json()) as { files?: Array<{ id: string }> };
-    if (data.files?.[0]?.id) {
-      return data.files[0].id;
-    }
+  if (pendingFolderIdPromise) {
+    return pendingFolderIdPromise;
   }
 
-  const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      name: DRIVE_FOLDER_NAME,
-      mimeType: 'application/vnd.google-apps.folder',
-    }),
+  pendingFolderIdPromise = (async () => {
+    const q = encodeURIComponent(
+      `name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
+    );
+    const searchRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?spaces=drive&fields=files(id,name)&q=${q}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (searchRes.ok) {
+      const data = (await searchRes.json()) as { files?: Array<{ id: string }> };
+      if (data.files?.[0]?.id) {
+        return data.files[0].id;
+      }
+    }
+
+    const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: DRIVE_FOLDER_NAME,
+        mimeType: 'application/vnd.google-apps.folder',
+      }),
+    });
+    if (!createRes.ok) return null;
+    const created = (await createRes.json()) as { id?: string };
+    return created.id ?? null;
+  })().finally(() => {
+    pendingFolderIdPromise = null;
   });
-  if (!createRes.ok) return null;
-  const created = (await createRes.json()) as { id?: string };
-  return created.id ?? null;
+
+  return pendingFolderIdPromise;
 }
 
 async function findDriveFileByName(token: string, fileName: string): Promise<string | null> {

@@ -22,6 +22,7 @@ import {
   evaluateNorwegianPronunciation,
   isAnswerCorrect,
   PronunciationEvaluation,
+  shuffleArray,
 } from '../utils/answerCheck';
 import {
   isSpeechSupported,
@@ -82,6 +83,14 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   const [selectedTokens, setSelectedTokens] = useState<BankToken[]>([]);
   const [typedAnswer, setTypedAnswer] = useState('');
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
+  const [selectedLeftId, setSelectedLeftId] = useState<number | null>(null);
+  const [selectedRightId, setSelectedRightId] = useState<number | null>(null);
+  const [matchedPairIds, setMatchedPairIds] = useState<number[]>([]);
+  const [wrongPairFlash, setWrongPairFlash] = useState<{
+    leftId: number;
+    rightId: number;
+  } | null>(null);
+  const [matchMistakes, setMatchMistakes] = useState(0);
   const [tappedWord, setTappedWord] = useState<{
     idx: number;
     word: string;
@@ -103,6 +112,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
 
   const inputRef = useRef<HTMLInputElement>(null);
   const recognitionHandleRef = useRef<RecognitionHandle | null>(null);
+  const wrongFlashTimerRef = useRef<number | null>(null);
   const dragStateRef = useRef<{
     active: boolean;
     tokenIdx: number;
@@ -131,6 +141,15 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     [selectedTokens]
   );
 
+  const matchColumns = useMemo(() => {
+    const pairs = currentQuestion?.matchPairs ?? [];
+    if (pairs.length === 0) return { left: [], right: [] };
+    return {
+      left: shuffleArray(pairs.map((p, id) => ({ id, text: p.no }))),
+      right: shuffleArray(pairs.map((p, id) => ({ id, text: p.en }))),
+    };
+  }, [currentQuestion]);
+
   useEffect(() => {
     recognitionHandleRef.current?.abort();
     recognitionHandleRef.current = null;
@@ -142,9 +161,19 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     setShowStoryPeek(false);
     setIsReadingStory(false);
 
+    if (wrongFlashTimerRef.current !== null) {
+      window.clearTimeout(wrongFlashTimerRef.current);
+      wrongFlashTimerRef.current = null;
+    }
+
     setSelectedTokens([]);
     setTypedAnswer('');
     setSelectedChoice(null);
+    setSelectedLeftId(null);
+    setSelectedRightId(null);
+    setMatchedPairIds([]);
+    setWrongPairFlash(null);
+    setMatchMistakes(0);
     setTappedWord(null);
     setPeekBankMode(false);
     setShowTutor(false);
@@ -155,6 +184,8 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
       currentQuestion &&
       currentQuestion.type !== 'en-to-no' &&
       currentQuestion.type !== 'pronunciation' &&
+      currentQuestion.type !== 'match-pairs' &&
+      Boolean(currentQuestion.audioText) &&
       speechAvailable
     ) {
       speakNorwegian(currentQuestion.audioText, 0.94);
@@ -166,6 +197,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
       (currentQuestion.type === 'story-qa' ||
         (preferKeyboard &&
           currentQuestion.type !== 'vocab-match' &&
+          currentQuestion.type !== 'match-pairs' &&
           currentQuestion.type !== 'pronunciation'))
     ) {
       setTimeout(() => inputRef.current?.focus(), 60);
@@ -177,6 +209,10 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
       stopSpeech();
       recognitionHandleRef.current?.abort();
       recognitionHandleRef.current = null;
+      if (wrongFlashTimerRef.current !== null) {
+        window.clearTimeout(wrongFlashTimerRef.current);
+        wrongFlashTimerRef.current = null;
+      }
     };
   }, [currentIndex, currentQuestion, preferKeyboard, speechAvailable, showStoryIntro]);
 
@@ -575,6 +611,10 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
     if (currentQuestion.type === 'vocab-match') {
       return selectedChoice ?? '';
     }
+    if (currentQuestion.type === 'match-pairs') {
+      const total = currentQuestion.matchPairs?.length ?? 0;
+      return `${matchedPairIds.length}/${total} pairs matched (${matchMistakes} ${matchMistakes === 1 ? 'slip' : 'slips'})`;
+    }
     if (currentQuestion.type === 'story-qa') {
       return typedAnswer;
     }
@@ -590,7 +630,24 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   const canCheck =
     currentQuestion.type === 'pronunciation'
       ? !isListening && spokenAlternatives.length > 0
-      : getUserAnswer().trim().length > 0;
+      : currentQuestion.type === 'match-pairs'
+        ? false
+        : getUserAnswer().trim().length > 0;
+
+  const recordQuestionOutcome = (correct: boolean) => {
+    setFeedback(correct ? 'correct' : 'wrong');
+
+    if (!isRetryItem && correct) {
+      setInitialCorrect((c) => c + 1);
+    }
+
+    onQuestionResult(currentQuestion, correct, mode.kind === 'mistakes');
+
+    if (!correct && !retryIds.has(currentQuestion.id)) {
+      retryIds.add(currentQuestion.id);
+      setQueue((prev) => [...prev, currentQuestion]);
+    }
+  };
 
   const handleCheck = () => {
     if (!canCheck || feedback !== 'idle') return;
@@ -612,17 +669,59 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
       );
     }
 
-    setFeedback(correct ? 'correct' : 'wrong');
+    recordQuestionOutcome(correct);
+  };
 
-    if (!isRetryItem && correct) {
-      setInitialCorrect((c) => c + 1);
+  const evaluateMatchAttempt = (leftId: number, rightId: number) => {
+    if (leftId === rightId) {
+      const nextMatched = [...matchedPairIds, leftId];
+      setMatchedPairIds(nextMatched);
+      setSelectedLeftId(null);
+      setSelectedRightId(null);
+      setWrongPairFlash(null);
+      const totalPairs = currentQuestion.matchPairs?.length ?? 0;
+      if (totalPairs > 0 && nextMatched.length === totalPairs) {
+        recordQuestionOutcome(matchMistakes <= 2);
+      }
+      return;
     }
 
-    onQuestionResult(currentQuestion, correct, mode.kind === 'mistakes');
+    setMatchMistakes((m) => m + 1);
+    setSelectedLeftId(null);
+    setSelectedRightId(null);
+    setWrongPairFlash({ leftId, rightId });
+    if (wrongFlashTimerRef.current !== null) {
+      window.clearTimeout(wrongFlashTimerRef.current);
+    }
+    wrongFlashTimerRef.current = window.setTimeout(() => {
+      setWrongPairFlash(null);
+      wrongFlashTimerRef.current = null;
+    }, 550);
+  };
 
-    if (!correct && !retryIds.has(currentQuestion.id)) {
-      retryIds.add(currentQuestion.id);
-      setQueue((prev) => [...prev, currentQuestion]);
+  const handleTapMatchLeft = (id: number, norskText: string) => {
+    if (feedback !== 'idle' || matchedPairIds.includes(id)) return;
+    if (speechAvailable) {
+      // Strip leading article/infinitive marker slightly only for clearer speech? Keep natural phrase as written
+      speakNorwegian(norskText, 0.92);
+    }
+    if (selectedLeftId === id) {
+      setSelectedLeftId(null);
+    } else if (selectedRightId !== null) {
+      evaluateMatchAttempt(id, selectedRightId);
+    } else {
+      setSelectedLeftId(id);
+    }
+  };
+
+  const handleTapMatchRight = (id: number) => {
+    if (feedback !== 'idle' || matchedPairIds.includes(id)) return;
+    if (selectedRightId === id) {
+      setSelectedRightId(null);
+    } else if (selectedLeftId !== null) {
+      evaluateMatchAttempt(selectedLeftId, id);
+    } else {
+      setSelectedRightId(id);
     }
   };
 
@@ -674,28 +773,38 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
   const lundeMood: LundeMood =
     feedback === 'correct' ? 'happy' : feedback === 'wrong' ? 'encouraging' : 'idle';
 
+  const totalMatchPairs = currentQuestion.matchPairs?.length ?? 0;
+
   const lundeText =
     feedback === 'correct'
       ? currentQuestion.type === 'pronunciation'
         ? 'Bra uttale! Clearly understood.'
-        : 'Helt riktig! Spot on.'
+        : currentQuestion.type === 'match-pairs'
+          ? matchMistakes === 0
+            ? `Strålende! All ${totalMatchPairs} pairs matched without a slip.`
+            : `Flott! All ${totalMatchPairs} pairs matched.`
+          : 'Helt riktig! Spot on.'
       : feedback === 'wrong'
         ? currentQuestion.type === 'pronunciation'
           ? 'Almost there—listen once more and try speaking steadily.'
-          : mode.kind === 'mistakes'
-            ? 'Not quite—we will keep this one in Mistakes until it sticks.'
-            : 'Not quite—we will try this one again at the end, and save it to Mistakes.'
+          : currentQuestion.type === 'match-pairs'
+            ? `All ${totalMatchPairs} matched, with a few slips—we will revisit this set so it sticks.`
+            : mode.kind === 'mistakes'
+              ? 'Not quite—we will keep this one in Mistakes until it sticks.'
+              : 'Not quite—we will try this one again at the end, and save it to Mistakes.'
         : isRetryItem
           ? 'Second look at this one—take your time.'
           : currentQuestion.type === 'en-to-no'
             ? 'Translate into Norwegian Bokmål.'
             : currentQuestion.type === 'no-to-en'
               ? 'Tap any Norwegian word to peek at its meaning.'
-              : currentQuestion.type === 'story-qa'
-                ? 'Answer in English—any natural phrasing is fine.'
-                : currentQuestion.type === 'pronunciation'
-                  ? 'Read the Norwegian aloud. Clear and understandable beats a native accent.'
-                  : 'Pick the matching meaning.';
+              : currentQuestion.type === 'match-pairs'
+                ? 'Tap a Norwegian tile and its matching English meaning.'
+                : currentQuestion.type === 'story-qa'
+                  ? 'Answer in English—any natural phrasing is fine.'
+                  : currentQuestion.type === 'pronunciation'
+                    ? 'Read the Norwegian aloud. Clear and understandable beats a native accent.'
+                    : 'Pick the matching meaning.';
 
   const progressPct = Math.min(100, Math.round(((currentIndex + 1) / queue.length) * 100));
 
@@ -704,11 +813,13 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
       ? 'Norsk → English'
       : currentQuestion.type === 'en-to-no'
         ? 'English → Norsk'
-        : currentQuestion.type === 'story-qa'
-          ? 'Story Question'
-          : currentQuestion.type === 'pronunciation'
-            ? 'Pronunciation'
-            : 'Vocabulary';
+        : currentQuestion.type === 'match-pairs'
+          ? 'Match Pairs'
+          : currentQuestion.type === 'story-qa'
+            ? 'Story Question'
+            : currentQuestion.type === 'pronunciation'
+              ? 'Pronunciation'
+              : 'Vocabulary';
 
   const promptTokens = currentQuestion.prompt.split(/\s+/);
   const hasClickableNorwegian =
@@ -798,7 +909,7 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
               />
               <span>Talk to Tutor</span>
             </button>
-            {speechAvailable ? (
+            {speechAvailable && Boolean(currentQuestion.audioText) ? (
               <>
                 <button
                   type="button"
@@ -885,7 +996,64 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
         </div>
 
         {/* Answer Area */}
-        {currentQuestion.type === 'vocab-match' ? (
+        {currentQuestion.type === 'match-pairs' ? (
+          <div className="match-pairs-board">
+            <div className="match-pairs-status" aria-live="polite">
+              <span className="match-pairs-count tabular-nums">
+                {matchedPairIds.length} / {totalMatchPairs} matched
+              </span>
+              {matchMistakes > 0 ? (
+                <span className="match-pairs-slips tabular-nums">
+                  {matchMistakes} {matchMistakes === 1 ? 'slip' : 'slips'}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="match-pairs-grid">
+              <div className="match-pairs-col">
+                <div className="match-pairs-col-head">Norsk</div>
+                {matchColumns.left.map((tile) => {
+                  const isMatched = matchedPairIds.includes(tile.id);
+                  const isSelected = selectedLeftId === tile.id;
+                  const isWrong = wrongPairFlash?.leftId === tile.id;
+                  return (
+                    <button
+                      key={`l-${tile.id}`}
+                      type="button"
+                      aria-pressed={isSelected}
+                      disabled={isMatched || feedback !== 'idle'}
+                      onClick={() => handleTapMatchLeft(tile.id, tile.text)}
+                      className={`match-pair-tile${isSelected ? ' is-selected' : ''}${isMatched ? ' is-matched' : ''}${isWrong ? ' is-wrong' : ''}`}
+                    >
+                      {tile.text}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="match-pairs-col">
+                <div className="match-pairs-col-head">English</div>
+                {matchColumns.right.map((tile) => {
+                  const isMatched = matchedPairIds.includes(tile.id);
+                  const isSelected = selectedRightId === tile.id;
+                  const isWrong = wrongPairFlash?.rightId === tile.id;
+                  return (
+                    <button
+                      key={`r-${tile.id}`}
+                      type="button"
+                      aria-pressed={isSelected}
+                      disabled={isMatched || feedback !== 'idle'}
+                      onClick={() => handleTapMatchRight(tile.id)}
+                      className={`match-pair-tile${isSelected ? ' is-selected' : ''}${isMatched ? ' is-matched' : ''}${isWrong ? ' is-wrong' : ''}`}
+                    >
+                      {tile.text}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : currentQuestion.type === 'vocab-match' ? (
           <div
             style={{
               display: 'grid',
@@ -1149,6 +1317,21 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
                     </div>
                   ) : null}
                 </>
+              ) : currentQuestion.type === 'match-pairs' ? (
+                <>
+                  <div style={{ fontWeight: 800 }}>
+                    {feedback === 'correct'
+                      ? `All ${totalMatchPairs} pairs matched!`
+                      : `All ${totalMatchPairs} matched (${matchMistakes} ${matchMistakes === 1 ? 'slip' : 'slips'})`}
+                  </div>
+                  <div className="pronunciation-feedback-sub">
+                    {matchMistakes === 0
+                      ? 'Clean sweep with zero slips.'
+                      : matchMistakes <= 2
+                        ? `Finished with ${matchMistakes} ${matchMistakes === 1 ? 'slip' : 'slips'}.`
+                        : 'Saved to Mistakes so you can give this set another quick pass.'}
+                  </div>
+                </>
               ) : (
                 <>
                   <div style={{ fontWeight: 800 }}>
@@ -1192,13 +1375,19 @@ export const PracticeSession: React.FC<PracticeSessionProps> = ({
           />
 
           {feedback === 'idle' ? (
-            <button
-              disabled={!canCheck}
-              onClick={handleCheck}
-              className="practice-primary-btn practice-primary-btn--check"
-            >
-              Check
-            </button>
+            currentQuestion.type === 'match-pairs' ? (
+              <div className="match-pairs-footer-pill tabular-nums" aria-live="polite">
+                {matchedPairIds.length} / {totalMatchPairs} matched
+              </div>
+            ) : (
+              <button
+                disabled={!canCheck}
+                onClick={handleCheck}
+                className="practice-primary-btn practice-primary-btn--check"
+              >
+                Check
+              </button>
+            )
           ) : (
             <button
               onClick={handleNext}
